@@ -17,7 +17,11 @@ const TEXT_PLACES = [
     "JSXAttribute[name.name=/^(alt|label|placeholder|title|aria-(label|description|placeholder|roledescription|valuetext))$/]",
     ANY_TEXT,
   ],
-  ["JSXAttribute[name.name=/^on[A-Z]/]", LIKELY_TEXT],
+  [
+    "JSXAttribute[name.name!=/^(alt|className|d|key|label|placeholder|style|title|value|aria-.*)$/]",
+    LIKELY_TEXT,
+  ],
+  ["TSEnumMember", LIKELY_TEXT],
   ["VariableDeclarator[id.name=/^[A-Z_]+$/]", LIKELY_TEXT],
   ["AssignmentPattern", LIKELY_TEXT],
 ];
