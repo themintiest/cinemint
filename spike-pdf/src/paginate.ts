@@ -24,7 +24,8 @@ export const countFromOne: PageNumbering = (index) => ({
  * page. The page-break rules of spec 6.3 are not here yet; they belong in this function.
  *
  * Only `blankRowsBefore` is dropped at the top of a page. Blank lines inside an element
- * and empty elements stay, but empty elements at the end never start a page.
+ * and empty elements stay, but empty elements at the end never start a page. An element
+ * with only spaces or line breaks is empty too.
  */
 export function paginate(
   blocks: Block[],
@@ -66,12 +67,18 @@ export function paginate(
 
 /** Counts the rows of all blocks up to the end of the last element that has text. */
 function rowsUntilLastText(blocks: Block[]): number {
+  // A blank last line still counts when its element has text elsewhere.
+  const elementsWithText = new Set(
+    blocks
+      .flatMap((block) => block.lines)
+      .filter((line) => line.characterCount > 0)
+      .map((line) => line.elementId),
+  );
   let rows = 0;
   let rowsWithText = 0;
   for (const block of blocks) {
     for (const line of block.lines) {
-      // Only the line of an empty element ends at 0.
-      if (line.end > 0) {
+      if (elementsWithText.has(line.elementId)) {
         rowsWithText = Math.max(rowsWithText, rows + line.row + 1);
       }
     }

@@ -253,23 +253,72 @@ test("empty elements print as empty lines", () => {
   );
 });
 
-test("empty elements at the end do not create a page", () => {
-  const pageCount = (elements: ScreenplayElement[]): number =>
-    paginate(toBlocks(elements, a4), 1).length;
-  const a = element("action", "a");
-  const types = [
-    "action",
-    "character",
-    "parenthetical",
-    "dialogue",
-    "sceneHeading",
-  ] as const;
-  const empty = types.map((type) => element(type, ""));
-  assert.equal(pageCount([a, ...empty]), 1);
-  assert.equal(
-    pageCount([element("character", "Lan"), element("dialogue", "")]),
-    1,
+type Draft = [type: ElementType, text: string];
+const blocksOf = (...drafts: Draft[]): Block[] =>
+  toBlocks(
+    drafts.map(([type, text], index) => element(type, text, String(index))),
+    a4,
   );
-  assert.equal(pageCount([a, element("action", ""), a]), 3);
-  assert.equal(pageCount([element("action", "")]), 1);
+
+test("empty elements at the end do not create a page", () => {
+  const pageCount = (...drafts: Draft[]): number =>
+    paginate(blocksOf(...drafts), 1).length;
+  for (const blank of ["", "   ", "\n\n", " \n "]) {
+    const empty: Draft[] = [
+      ["action", blank],
+      ["character", blank],
+      ["parenthetical", blank],
+      ["dialogue", blank],
+      ["sceneHeading", blank],
+    ];
+    assert.equal(pageCount(["action", "a"], ...empty), 1);
+    assert.equal(pageCount(["character", "Lan"], ["dialogue", blank]), 1);
+  }
+  assert.equal(pageCount(["action", "a"], ["action", ""], ["action", "b"]), 3);
+  assert.equal(pageCount(["action", ""]), 1);
+  // Line breaks after text belong to an element that is not empty.
+  assert.equal(pageCount(["action", "a\n"]), 2);
+});
+
+test("an element with only spaces or line breaks keeps its height before other text", () => {
+  const [page] = paginate(
+    blocksOf(["action", "a"], ["action", " \n\n "], ["action", "b"]),
+    58,
+  );
+  assert.deepEqual(
+    page?.lines.map((line) => line.row),
+    [0, 2, 3, 4, 6],
+  );
+});
+
+test("a Parenthetical without visible text prints one blank line and keeps its text", () => {
+  for (const blank of ["", " ", "\n", " \n "]) {
+    const lines = blocksOf(["parenthetical", blank]).flatMap(
+      (block) => block.lines,
+    );
+    assert.deepEqual(
+      lines.map(({ characterCount, start, end }) => [
+        characterCount,
+        start,
+        end,
+      ]),
+      [[0, 0, blank.length]],
+    );
+  }
+});
+
+test("an empty Scene Heading keeps its number", () => {
+  const blocks = blocksOf(
+    ["sceneHeading", "a"],
+    ["sceneHeading", " "],
+    ["sceneHeading", "b"],
+  );
+  assert.deepEqual(
+    blocks.map((block) => block.marginTexts.map((text) => text.spans[0]?.text)),
+    [
+      ["1", "1"],
+      ["2", "2"],
+      ["3", "3"],
+    ],
+  );
 });
