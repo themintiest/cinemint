@@ -9,35 +9,64 @@ const CHECKED = /\.(?:tsx?|css|html|svg)$/;
 // Tests do not ship, and their sample text may contain "#204".
 const TEST = /\.test\.tsx?$/;
 
-// The common names only. All 148 would also match ordinary words, such as "tan".
-const NAMES =
-  "aqua|black|blue|brown|cyan|fuchsia|gold|gray|green|grey|indigo|lime|magenta|maroon|navy|olive|orange|pink|purple|red|silver|teal|violet|white|yellow";
+// Every named color of CSS. They count only where a color is expected, because
+// some, such as "tan" and "snow", are also ordinary words.
+const NAMES = `
+  aliceblue antiquewhite aqua aquamarine azure beige bisque black blanchedalmond
+  blue blueviolet brown burlywood cadetblue chartreuse chocolate coral
+  cornflowerblue cornsilk crimson cyan darkblue darkcyan darkgoldenrod darkgray
+  darkgreen darkgrey darkkhaki darkmagenta darkolivegreen darkorange darkorchid
+  darkred darksalmon darkseagreen darkslateblue darkslategray darkslategrey
+  darkturquoise darkviolet deeppink deepskyblue dimgray dimgrey dodgerblue
+  firebrick floralwhite forestgreen fuchsia gainsboro ghostwhite gold goldenrod
+  gray green greenyellow grey honeydew hotpink indianred indigo ivory khaki
+  lavender lavenderblush lawngreen lemonchiffon lightblue lightcoral lightcyan
+  lightgoldenrodyellow lightgray lightgreen lightgrey lightpink lightsalmon
+  lightseagreen lightskyblue lightslategray lightslategrey lightsteelblue
+  lightyellow lime limegreen linen magenta maroon mediumaquamarine mediumblue
+  mediumorchid mediumpurple mediumseagreen mediumslateblue mediumspringgreen
+  mediumturquoise mediumvioletred midnightblue mintcream mistyrose moccasin
+  navajowhite navy oldlace olive olivedrab orange orangered orchid palegoldenrod
+  palegreen paleturquoise palevioletred papayawhip peachpuff peru pink plum
+  powderblue purple rebeccapurple red rosybrown royalblue saddlebrown salmon
+  sandybrown seagreen seashell sienna silver skyblue slateblue slategray
+  slategrey snow springgreen steelblue tan teal thistle tomato turquoise violet
+  wheat white whitesmoke yellow yellowgreen`
+  .trim()
+  .split(/\s+/)
+  .join("|");
+
+// Tailwind writes a space as `_`, so `_` does not belong to a word here.
+const NAME = `(?<![a-z\\d.-])(?:${NAMES})(?![a-z\\d-])`;
 
 const RULES = [
   {
     // `#1a73e8`, also inside `bg-[#1a73e8]`, but not the entity `&#160;`.
-    pattern: /(?<![\w&])#(?:[\da-f]{8}|[\da-f]{6}|[\da-f]{3,4})(?![\w-])/gi,
+    pattern:
+      /(?<![a-z\d&])#(?:[\da-f]{8}|[\da-f]{6}|[\da-f]{3,4})(?![a-z\d-])/gi,
     reason: "color value",
   },
   {
     pattern:
-      /(?<![\w-])(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color-mix|device-cmyk)\(/gi,
+      /(?<![a-z\d-])(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color-mix|device-cmyk)\(/gi,
     reason: "color function",
   },
   {
     // The CSS function names a color space, unlike a function of our own.
     pattern:
-      /(?<![\w-])color\([\s_]*(?:from|srgb|display-p3|a98-rgb|prophoto-rgb|rec2020|xyz|--)/gi,
+      /(?<![a-z\d-])color\([\s_]*(?:from|srgb|display-p3|a98-rgb|prophoto-rgb|rec2020|xyz|--)/gi,
     reason: "color function",
   },
   {
-    pattern: new RegExp(`-\\[(?:color:)?(?:${NAMES})\\]`, "gi"),
+    // `bg-[red]`, `border-[1px_solid_red]`.
+    pattern: new RegExp(`-\\[[^\\]\\s]*?${NAME}[^\\]\\s]*\\]`, "gi"),
     reason: "named color in a class",
   },
   {
-    // `color: red`, `fill="white"`, `borderColor: "black"`.
+    // `color: red`, `fill="white"`, `color: on ? "red" : "blue"`. The value ends
+    // at a brace, a semicolon, or a comma at the end of a line.
     pattern: new RegExp(
-      `(?:color|background|fill|stroke|border|outline|shadow)[\\w-]*["']?\\s*[:=][\\s{]*["'\`]?[^;"'\`{}\\n]*(?<![\\w-])(?:${NAMES})(?![\\w-])`,
+      `(?:color|background|fill|stroke|border|outline|shadow)[\\w-]*["']?\\s*[:=][\\s{]*(?:[^;{},]|,(?!\\s*\\n))*?${NAME}`,
       "gi",
     ),
     reason: "named color",
@@ -61,7 +90,9 @@ for (const path of files) {
   for (const { pattern, reason } of RULES) {
     for (const match of content.matchAll(pattern)) {
       const line = content.slice(0, match.index).split("\n").length;
-      console.error(`${path}:${line}: ${reason}: ${match[0]}`);
+      console.error(
+        `${path}:${line}: ${reason}: ${match[0].replace(/\s+/g, " ")}`,
+      );
       violations += 1;
     }
   }
