@@ -12,6 +12,7 @@ export default {
     },
     {
       name: "core-tests-import-only-core-and-vitest",
+      comment: "Tests are the one place in core that needs a tool.",
       severity: "error",
       from: { path: `^src/core/.*${TEST_FILE}` },
       to: { pathNot: ["^src/core/", "(^|/)node_modules/vitest/"] },
@@ -24,12 +25,20 @@ export default {
       to: { path: "^src/features/", pathNot: "^src/features/$1/" },
     },
     {
-      name: "only-platform-imports-tauri",
-      comment: "Everything else reaches the system through a port.",
+      name: "features-share-no-loose-files",
+      comment: "A file beside the feature folders must not connect them.",
       severity: "error",
-      from: { pathNot: "^src/platform/" },
-      // Matches installed packages, and names that could not be resolved.
-      to: { path: "(^|/)@tauri-apps/" },
+      from: { path: "^src/features/[^/]+$" },
+      to: { path: "^src/features/" },
+    },
+    {
+      name: "only-platform-imports-tauri",
+      comment: "Tauri is used only behind a port.",
+      severity: "error",
+      from: { pathNot: "^src/platform/tauri/" },
+      // Matches installed packages, names that could not be resolved, and
+      // community plugins such as tauri-plugin-example-api.
+      to: { path: "(^|/)(@tauri-apps/|tauri-plugin-)" },
     },
   ],
   options: {

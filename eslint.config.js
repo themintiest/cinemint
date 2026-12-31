@@ -16,6 +16,7 @@ export default defineConfig(
       "simple-import-sort/exports": "error",
     },
   },
+  { files: ["*.ts"], extends: [tseslint.configs.recommended] },
   {
     files: ["src/**/*.{ts,tsx}"],
     extends: [
@@ -29,6 +30,11 @@ export default defineConfig(
         {
           selector: "ExportDefaultDeclaration",
           message: "Use a named export.",
+        },
+        {
+          selector:
+            "MemberExpression[object.type='MetaProperty'][property.name='glob']",
+          message: "The dependency rules cannot see import.meta.glob.",
         },
       ],
     },

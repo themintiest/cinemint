@@ -18,7 +18,7 @@ The first version targets Windows 10 (22H2) or newer and macOS 15 or newer. Linu
 
 Built with Tauri 2, React and TypeScript.
 
-You need Node.js 24 or newer, [pnpm](https://pnpm.io/installation), and Rust with the other [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your system.
+You need Node.js 24, or 26 or newer, [pnpm](https://pnpm.io/installation), and Rust with the other [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your system.
 
 ```sh
 pnpm install      # install the frontend dependencies
