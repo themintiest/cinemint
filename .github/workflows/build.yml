@@ -1,8 +1,6 @@
 name: Build
 
 on:
-  push:
-    branches: [master]
   workflow_dispatch:
   # Try out a change to the build itself before it is merged.
   pull_request:
