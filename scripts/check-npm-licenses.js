@@ -34,6 +34,9 @@ function listPackages(flags = "") {
 function isAllowed(license, allowed) {
   const expression = license.replace(/^\(([^()]*)\)$/, "$1");
   const isListed = (id) => allowed.includes(id);
+  if (/[()]/.test(expression)) {
+    return false;
+  }
   return (
     expression.split(" OR ").some(isListed) ||
     expression.split(" AND ").every(isListed)
