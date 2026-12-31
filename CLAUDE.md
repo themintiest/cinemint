@@ -2,7 +2,7 @@
 
 Offline desktop app for writing screenplays, Vietnamese first. Tauri 2, React, TypeScript, Vite, pnpm. Each screenplay is one `.scrx` JSON file that the writer owns. GPL-3.0-or-later.
 
-**Current stage: milestone 1 (Foundation), with spike B in parallel. No code exists yet.** Update this line when the stage changes.
+**Current stage: milestone 1 (Foundation), with spike B in parallel. The app opens an empty window.** Update this line when the stage changes.
 
 ## Sources of truth
 
@@ -78,9 +78,22 @@ These four matter in every task:
 
 ## Commands
 
-None exist yet. Milestone 1 should provide one command, proposed as `pnpm check`, that runs every check: types, lint, formatting, dependency rules, translation and color checks, Vitest and `cargo test`. GitHub Actions calls that command and defines no checks of its own. List the real commands here once they work.
+| Command | Does |
+|---|---|
+| `pnpm check` | Runs every check below, and stops at the first that fails |
+| `pnpm check:types` | TypeScript |
+| `pnpm check:lint` | ESLint, including import order |
+| `pnpm check:format` | Prettier and `cargo fmt`; Markdown is formatted by hand |
+| `pnpm check:deps` | Dependency rules 1 to 3 of spec section 7.3, in `.dependency-cruiser.js` |
+| `pnpm test` | Vitest |
+| `pnpm check:rust` | Clippy and `cargo test` |
+| `pnpm format` | Fixes formatting; `pnpm check:lint --fix` fixes import order |
+| `pnpm app:dev` | Starts the app in development |
+| `pnpm app:build` | Builds the app and its installer |
 
-When you scaffold the app, generate it in a temporary folder and move the files in, so that the generator does not overwrite `README.md`, `.gitignore` or `docs/`.
+GitHub Actions, once it exists, calls `pnpm check` and defines no checks of its own. Add a new check to `pnpm check`, and list it here. Translation and color checks do not exist yet.
+
+TypeScript stays on 6.0 until `typescript-eslint` supports 7.
 
 ## Done means
 

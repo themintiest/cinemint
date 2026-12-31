@@ -16,7 +16,18 @@ The first version targets Windows 10 (22H2) or newer and macOS 15 or newer. Linu
 
 ## Development
 
-Built with Tauri 2, React and TypeScript. Build instructions will be added once the first milestone works.
+Built with Tauri 2, React and TypeScript.
+
+You need Node.js 24, or 26 or newer, [pnpm](https://pnpm.io/installation), and Rust with the other [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your system.
+
+```sh
+pnpm install      # install the frontend dependencies
+pnpm app:dev      # start the app in development
+pnpm check        # run every check
+pnpm app:build    # build the app and its installer
+```
+
+The installer is written to `src-tauri/target/release/bundle/`.
 
 ## License
 

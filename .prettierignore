@@ -1,0 +1,7 @@
+pnpm-lock.yaml
+src-tauri/Cargo.lock
+src-tauri/gen/
+assets/
+
+# Prose is formatted by hand
+*.md
