@@ -27,6 +27,8 @@ const Element = Node.create({
   content: "text*",
   // Line breaks inside an element are "\n" in its text.
   whitespace: "pre",
+  // Ctrl+click would select the whole line, and typing would replace it.
+  selectable: false,
 
   addAttributes() {
     return {
@@ -81,9 +83,10 @@ const Editing = Extension.create({
     new Plugin({
       props: {
         handleDOMEvents: {
-          // The webview has its own formatting keys, such as Ctrl+U.
+          // The webview has its own formatting, such as Ctrl+U, and its own
+          // undo, which knows nothing about types.
           beforeinput(_view, event) {
-            if (!event.inputType.startsWith("format")) return false;
+            if (!/^(format|history)/.test(event.inputType)) return false;
             event.preventDefault();
             return true;
           },

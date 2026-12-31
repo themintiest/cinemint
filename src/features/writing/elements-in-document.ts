@@ -32,9 +32,9 @@ export function selectedElementNodes(selection: Selection): ElementNode[] {
   const found = elementNodes($from.doc, from, to);
   const last = found.at(-1);
   // Selecting a whole line often ends at the start of the next one, where
-  // nothing looks selected.
-  if (!empty && found.length > 1 && last && to === last.position + 1) {
-    found.pop();
-  }
+  // nothing looks selected. An empty line has no other place to end.
+  const endsBeforeText =
+    last && last.node.content.size > 0 && to === last.position + 1;
+  if (!empty && found.length > 1 && endsBeforeText) found.pop();
   return found;
 }

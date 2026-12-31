@@ -2,6 +2,7 @@ import { type Editor, getSchema } from "@tiptap/core";
 import {
   type Command,
   EditorState,
+  NodeSelection,
   Selection,
   TextSelection,
 } from "@tiptap/pm/state";
@@ -207,6 +208,20 @@ describe("changing the type", () => {
     ]);
   });
 
+  test("an empty last line is changed with the others", () => {
+    const state = run(
+      open([
+        element("1", "action", "một"),
+        element("2", "action"),
+        element("3", "action"),
+      ]),
+      selectAllText,
+    );
+    expect(
+      read(run(state, setElementType("shot"))).map(({ type }) => type),
+    ).toEqual(["shot", "shot", "shot"]);
+  });
+
   test("does nothing while an input method is composing", () => {
     const state = open([element("1", "action", "(tieng")]);
     const view = { composing: true } as EditorView;
@@ -257,6 +272,11 @@ describe("IDs", () => {
     expect(read(copied).map(textOf)).toEqual(["a", "b", "a", "b"]);
     expect(ids(copied).slice(0, 2)).toEqual(["1", "2"]);
     expect(new Set(ids(copied)).size).toBe(4);
+  });
+
+  test("a line cannot be selected as a block, which typing would replace", () => {
+    const { doc } = open([element("1", "dialogue", "a")]);
+    expect(NodeSelection.isSelectable(doc.child(0))).toBe(false);
   });
 
   test("typing changes no ID", () => {
