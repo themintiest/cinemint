@@ -1,19 +1,15 @@
 name: Build
 
+# Installers are built only by hand, never for a pull request or a merge.
 on:
   workflow_dispatch:
-  # Try out a change to the build itself before it is merged.
-  pull_request:
-    paths:
-      - .github/workflows/build.yml
-      - src-tauri/**
 
 permissions:
   contents: read
 
 concurrency:
   group: build-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: false
 
 jobs:
   build:

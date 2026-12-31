@@ -92,7 +92,7 @@ These four matter in every task:
 | `pnpm app:dev` | Starts the app in development |
 | `pnpm app:build` | Builds the app and its installer |
 
-GitHub Actions calls `pnpm check` on Windows and macOS for each pull request, and defines no checks of its own. `.github/workflows/build.yml` builds the installers only when started by hand, on any branch, and for a pull request that changes that workflow or anything in `src-tauri/`, including its dependencies. A merge builds nothing. Section 8.1 of the spec says when to build by hand. Report an installer that nobody has opened on a real Mac as "built, not tested on macOS". Add a new check to `pnpm check`, and list it here. Translation and color checks do not exist yet.
+GitHub Actions calls `pnpm check` on Windows and macOS for each pull request, and defines no checks of its own. `.github/workflows/build.yml` builds the installers only when started by hand, on any branch. Pull requests and merges never build them. Section 8.1 of the spec says when to build by hand. Report an installer that nobody has opened on a real Mac as "built, not tested on macOS". Add a new check to `pnpm check`, and list it here. Translation and color checks do not exist yet.
 
 TypeScript stays on 6.0 until `typescript-eslint` supports 7.
 
