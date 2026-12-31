@@ -1,6 +1,7 @@
 import type { ElementCells, Cell } from "./cells.ts";
 import {
   charactersPerLine,
+  lineColumn,
   type Column,
   type PageGeometry,
 } from "./page-geometry.ts";
@@ -58,11 +59,18 @@ export function wrapElement(
   column: Column,
   page: PageGeometry,
 ): Line[] {
-  const broken = breakLines(cells, charactersPerLine(column, page));
+  const broken = breakLines(cells, (lineIndex) =>
+    charactersPerLine(lineColumn(column, lineIndex), page),
+  );
   return broken.map(({ from, to }, index) => {
     const next = broken[index + 1];
     return {
-      ...placeText(cells.slice(from, to), firstRow + index, column, page),
+      ...placeText(
+        cells.slice(from, to),
+        firstRow + index,
+        lineColumn(column, index),
+        page,
+      ),
       elementId,
       start: index === 0 ? 0 : (cells[from]?.sourceStart ?? textLength),
       end: next ? (cells[next.from]?.sourceStart ?? textLength) : textLength,
@@ -75,9 +83,13 @@ interface CellRange {
   to: number;
 }
 
-// Breaks only at a space, or inside a word that is longer than the line.
-function breakLines(cells: Cell[], limit: number): CellRange[] {
-  if (limit < 1) throw new Error("The column is narrower than one character.");
+// Breaks only at a space. Browsers also break after a hyphen, so the editor has to be
+// told not to. A word longer than the line starts on a new line and is cut where the
+// line is full.
+function breakLines(
+  cells: Cell[],
+  limitOf: (lineIndex: number) => number,
+): CellRange[] {
   const isSpace = (index: number): boolean => cells[index]?.text === " ";
   const withoutSpacesAtEnd = (from: number, to: number): CellRange => {
     while (to > from && isSpace(to - 1)) to -= 1;
@@ -92,6 +104,9 @@ function breakLines(cells: Cell[], limit: number): CellRange[] {
     );
     const paragraphEnd = newline === -1 ? cells.length : newline;
     while (true) {
+      const limit = limitOf(lines.length);
+      if (limit < 1)
+        throw new Error("The column is narrower than one character.");
       const rest = withoutSpacesAtEnd(from, paragraphEnd);
       if (rest.to - from <= limit) {
         lines.push(rest);

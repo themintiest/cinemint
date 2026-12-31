@@ -24,7 +24,7 @@ interface Drawing {
   }[][];
 }
 
-function toDrawing(pages: Page[], page: PageGeometry): Drawing {
+export function toDrawing(pages: Page[], page: PageGeometry): Drawing {
   const draw = (
     text: PlacedText,
     topUnits: number,

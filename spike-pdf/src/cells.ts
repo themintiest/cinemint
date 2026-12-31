@@ -56,7 +56,8 @@ export function elementCells(element: ScreenplayElement): ElementCells {
       position += typed.length;
     }
   }
-  if (element.type === "parenthetical") {
+  // An empty Parenthetical prints a blank line, not "()".
+  if (element.type === "parenthetical" && position > 0) {
     cells.unshift({ text: "(", marks: [], sourceStart: 0 });
     cells.push({ text: ")", marks: [], sourceStart: position });
   }

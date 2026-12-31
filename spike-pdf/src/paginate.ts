@@ -22,6 +22,9 @@ export const countFromOne: PageNumbering = (index) => ({
 /**
  * Fills pages from the top. A block that does not fit is cut at the last row of the
  * page. The page-break rules of spec 6.3 are not here yet; they belong in this function.
+ *
+ * Only `blankRowsBefore` is dropped at the top of a page. Blank lines inside an element
+ * and empty elements stay, but empty elements at the end never start a page.
  */
 export function paginate(
   blocks: Block[],
@@ -30,6 +33,7 @@ export function paginate(
 ): Page[] {
   const pages: Page[] = [];
   let nextRow = linesPerPage;
+  let rowsLeft = rowsUntilLastText(blocks);
 
   for (const block of blocks) {
     const atTop = pages.length === 0 || nextRow >= linesPerPage;
@@ -38,6 +42,7 @@ export function paginate(
     let page = pages.at(-1);
     for (let row = 0; row < block.rowCount; row += 1) {
       if (page === undefined || nextRow >= linesPerPage) {
+        if (page !== undefined && rowsLeft <= 0) return pages;
         page = { ...numbering(pages.length), lines: [], marginTexts: [] };
         pages.push(page);
         nextRow = 0;
@@ -53,7 +58,24 @@ export function paginate(
           .map((text) => ({ ...text, row: pageRow })),
       );
       nextRow += 1;
+      rowsLeft -= 1;
     }
   }
   return pages;
+}
+
+/** Counts the rows of all blocks up to the end of the last element that has text. */
+function rowsUntilLastText(blocks: Block[]): number {
+  let rows = 0;
+  let rowsWithText = 0;
+  for (const block of blocks) {
+    for (const line of block.lines) {
+      // Only the line of an empty element ends at 0.
+      if (line.end > 0) {
+        rowsWithText = Math.max(rowsWithText, rows + line.row + 1);
+      }
+    }
+    rows += block.rowCount;
+  }
+  return rowsWithText;
 }

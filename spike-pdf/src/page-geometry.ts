@@ -25,6 +25,8 @@ export interface Column {
   xUnits: number;
   widthUnits: number;
   align: "left" | "right";
+  /** How far the second and later lines of an element start inside the column. */
+  laterLinesIndentUnits?: number;
 }
 
 const paperUnits: Record<PageSize, { width: number; height: number }> = {
@@ -76,7 +78,13 @@ export function elementColumn(type: ElementType, page: PageGeometry): Column {
     case "character":
       return toRightMargin(inches(3.7));
     case "parenthetical":
-      return { xUnits: inches(3.1), widthUnits: inches(2.5), align: "left" };
+      return {
+        xUnits: inches(3.1),
+        widthUnits: inches(2.5),
+        align: "left",
+        // Later lines start under the text, not under the opening parenthesis.
+        laterLinesIndentUnits: page.characterWidthUnits,
+      };
     case "dialogue":
       return { xUnits: inches(2.5), widthUnits: inches(3.5), align: "left" };
     case "transition":
@@ -88,6 +96,16 @@ export function elementColumn(type: ElementType, page: PageGeometry): Column {
     case "shot":
       return toRightMargin(margin.left);
   }
+}
+
+/** The part of the column that one line of an element may use. */
+export function lineColumn(column: Column, lineIndex: number): Column {
+  const indent = lineIndex > 0 ? (column.laterLinesIndentUnits ?? 0) : 0;
+  return {
+    xUnits: column.xUnits + indent,
+    widthUnits: column.widthUnits - indent,
+    align: column.align,
+  };
 }
 
 /** The one place that decides how many characters fit in a line. */

@@ -7,6 +7,7 @@ import {
   pageGeometry,
 } from "./page-geometry.ts";
 import { paginate } from "./paginate.ts";
+import { toDrawing } from "./render.ts";
 import { sampleScreenplay } from "./sample.ts";
 import type { ElementType, ScreenplayElement } from "./screenplay.ts";
 import { inches, toPoints } from "./units.ts";
@@ -163,4 +164,112 @@ test("a block may have two columns", () => {
     page?.lines.map((line) => line.row),
     [0, 0, 1, 1],
   );
+});
+
+const linesOf = (type: ElementType, text: string): string[] =>
+  drawn(toBlocks([element(type, text)], a4));
+
+test("a line breaks at a space and never after a hyphen", () => {
+  const start = "a".repeat(30);
+  assert.deepEqual(linesOf("dialogue", `${start} bbb-ccc`), [start, "bbb-ccc"]);
+  assert.deepEqual(linesOf("dialogue", `${start} b–c—d-e`), [start, "b–c—d-e"]);
+});
+
+test("a word longer than the line starts on a new line and loses nothing", () => {
+  const text = `Lan ${"ế".repeat(80)} đi`;
+  const expected = [
+    "Lan",
+    "ế".repeat(35),
+    "ế".repeat(35),
+    `${"ế".repeat(10)} đi`,
+  ];
+  assert.deepEqual(linesOf("dialogue", text), expected);
+  assert.deepEqual(linesOf("dialogue", text.normalize("NFD")), expected);
+});
+
+test("a letter without a composed form keeps its accents when a word is cut", () => {
+  const letter = "x\u0323\u0301";
+  assert.deepEqual(linesOf("dialogue", letter.repeat(36)), [
+    letter.repeat(35),
+    letter,
+  ]);
+});
+
+test("later lines of a Parenthetical start under its text and hold 24", () => {
+  const text = "a".repeat(24 + 24 + 23);
+  const blocks = toBlocks([element("parenthetical", text)], a4);
+  const later = inches(3.1) + a4.characterWidthUnits;
+  assert.deepEqual(
+    blocks[0]?.lines.map((line) => [line.xUnits, line.characterCount]),
+    [
+      [inches(3.1), 25],
+      [later, 24],
+      [later, 24],
+    ],
+  );
+  assert.deepEqual(drawn(blocks), [
+    `(${"a".repeat(24)}`,
+    "a".repeat(24),
+    `${"a".repeat(23)})`,
+  ]);
+});
+
+test("the period of the page number ends at the right margin, half an inch down", () => {
+  const pages = paginate(toBlocks(sampleScreenplay(20), a4), a4.linesPerPage);
+  const drawing = toDrawing(pages, a4);
+  for (const index of [1, 9]) {
+    const number = drawing.pages[index]?.[0];
+    assert.ok(number);
+    const text = number.spans[0]?.text ?? "";
+    assert.equal(text, `${index + 1}.`);
+    const end = number.xPt + text.length * 7.2;
+    assert.ok(Math.abs(end - toPoints(a4.rightEdgeUnits)) < 1e-6);
+    assert.ok(Math.abs(number.baselinePt - (36 + 0.8 * 12)) < 1e-6);
+  }
+  assert.ok(!drawing.pages[0]?.some((text) => text.spans[0]?.text === "1."));
+});
+
+test("a blank line inside an element stays at the top of a page", () => {
+  const pages = paginate(toBlocks([element("action", "a\nb\n\nc")], a4), 2);
+  assert.deepEqual(
+    pages.map((page) => page.lines.map((line) => line.characterCount)),
+    [
+      [1, 1],
+      [0, 1],
+    ],
+  );
+});
+
+test("empty elements print as empty lines", () => {
+  assert.deepEqual(linesOf("action", ""), [""]);
+  assert.deepEqual(linesOf("parenthetical", ""), [""]);
+  const elements = ["a", "", "b"].map((text, index) =>
+    element("action", text, String(index)),
+  );
+  const [page] = paginate(toBlocks(elements, a4), a4.linesPerPage);
+  assert.deepEqual(
+    page?.lines.map((line) => line.row),
+    [0, 2, 4],
+  );
+});
+
+test("empty elements at the end do not create a page", () => {
+  const pageCount = (elements: ScreenplayElement[]): number =>
+    paginate(toBlocks(elements, a4), 1).length;
+  const a = element("action", "a");
+  const types = [
+    "action",
+    "character",
+    "parenthetical",
+    "dialogue",
+    "sceneHeading",
+  ] as const;
+  const empty = types.map((type) => element(type, ""));
+  assert.equal(pageCount([a, ...empty]), 1);
+  assert.equal(
+    pageCount([element("character", "Lan"), element("dialogue", "")]),
+    1,
+  );
+  assert.equal(pageCount([a, element("action", ""), a]), 3);
+  assert.equal(pageCount([element("action", "")]), 1);
 });

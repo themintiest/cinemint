@@ -77,7 +77,7 @@ const openingScenes: Draft[][] = [
     ],
     [
       "action",
-      "Liênkết_rấtdài_khôngcókhoảngtrắng_để_thử_ngắt_giữa_từ_khi_quá_một_dòng.",
+      "Trên màn hình: Liênkết_rấtdài_khôngcókhoảngtrắng_để_thử_ngắt_giữa_từ_khi_quá_một_dòng.",
     ],
     ["transition", "Mờ dần sang:"],
   ],
