@@ -1,0 +1,38 @@
+/* The part of the page that does not depend on the type of an element. */
+.screenplay-page {
+  position: relative;
+  font-family: "Courier New", monospace;
+  font-size: 12pt;
+  font-variant-ligatures: none;
+  line-height: 1;
+  overflow-wrap: break-word;
+  white-space: pre-wrap;
+}
+
+.screenplay-page > :first-child {
+  margin-top: 0;
+}
+
+/* Every line of a Parenthetical starts under its text, not under the "(". */
+.screenplay-page [data-element-type="parenthetical"] {
+  position: relative;
+  padding-left: 1ch;
+}
+
+.screenplay-page [data-element-type="parenthetical"]::before {
+  position: absolute;
+  left: 0;
+}
+
+/*
+ * The editor ends an empty line, and a line break at the end, with a <br>. In
+ * the flow, the ")" would follow it on a line of its own.
+ */
+.screenplay-page
+  [data-element-type="parenthetical"]:has(
+    > br.ProseMirror-trailingBreak
+  )::after {
+  position: absolute;
+  bottom: 0;
+  left: 1ch;
+}

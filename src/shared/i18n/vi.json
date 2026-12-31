@@ -1,6 +1,33 @@
 {
+  "elementDescription": {
+    "sceneHeading": "Tiêu đề cảnh, gồm địa điểm và thời gian",
+    "action": "Hành động, những gì khán giả thấy và nghe",
+    "character": "Tên nhân vật sắp nói",
+    "parenthetical": "Cách nói hoặc cử chỉ trong lúc nói",
+    "dialogue": "Lời thoại của nhân vật",
+    "transition": "Chuyển cảnh, như CUT TO:",
+    "subheader": "Địa điểm nhỏ hơn trong cùng một cảnh",
+    "special": "Đoạn đặc biệt, như INTERCUT, FLASHBACK",
+    "shot": "Góc máy hoặc cỡ cảnh"
+  },
+  "elementType": {
+    "sceneHeading": "Scene Heading",
+    "action": "Action",
+    "character": "Character",
+    "parenthetical": "Parenthetical",
+    "dialogue": "Dialogue",
+    "transition": "Transition",
+    "subheader": "Subheader",
+    "special": "Special",
+    "shot": "Shot"
+  },
   "screenplay": {
-    "untitled": "Kịch bản chưa đặt tên"
+    "untitled": "Kịch bản chưa đặt tên",
+    "text": "Nội dung kịch bản"
+  },
+  "typeMenu": {
+    "label": "Loại dòng: {{type}}",
+    "mixed": "Nhiều loại"
   },
   "window": {
     "title": "{{name}} - Cinemint"

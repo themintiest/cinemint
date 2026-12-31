@@ -31,6 +31,8 @@ export function createTranslations(language: Language): i18n {
     lng: language,
     fallbackLng: FALLBACK,
     resources,
+    // An empty text is on purpose: the tests list where it is allowed.
+    returnEmptyString: true,
     // React escapes text itself, and the title bar shows plain text.
     interpolation: { escapeValue: false },
   });
