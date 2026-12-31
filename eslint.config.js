@@ -7,8 +7,45 @@ import reactHooks from "eslint-plugin-react-hooks";
 import simpleImportSort from "eslint-plugin-simple-import-sort";
 import tseslint from "typescript-eslint";
 
-const TEXT_ATTRIBUTES =
-  "/^(alt|label|placeholder|title|aria-(label|description|placeholder|roledescription|valuetext))$/";
+// Places where i18next/no-literal-string allows text. There, a string counts as
+// text in any form when an attribute shows it, and otherwise when it starts with
+// a capital or has Vietnamese letters, unlike "p-8 flex" or "scenes".
+const ANY_TEXT = "/[a-zÀ-ỹ]/i";
+const LIKELY_TEXT = "/^\\s*[A-ZÀ-Ỹ]|[À-ỹ]/";
+const TEXT_PLACES = [
+  [
+    "JSXAttribute[name.name=/^(alt|label|placeholder|title|aria-(label|description|placeholder|roledescription|valuetext))$/]",
+    ANY_TEXT,
+  ],
+  ["JSXAttribute[name.name=/^on[A-Z]/]", LIKELY_TEXT],
+  ["VariableDeclarator[id.name=/^[A-Z_]+$/]", LIKELY_TEXT],
+  ["AssignmentPattern", LIKELY_TEXT],
+];
+// Keys passed to `t`, and values that are only compared.
+const NOT_TEXT =
+  "CallExpression[callee.name='t'] *, CallExpression[callee.property.name='t'] *, NewExpression[callee.name='Error'] *, BinaryExpression[operator=/^[!=]=/] > *, MemberExpression > *, SwitchCase > *, Property > .key";
+
+const literalText = TEXT_PLACES.flatMap(([place, text]) =>
+  [
+    `Literal[value=${text}]`,
+    `TemplateLiteral:has(TemplateElement[value.raw=${text}])`,
+  ].map((literal) => ({
+    selector: `${place} ${literal}:not(${NOT_TEXT})`,
+    message: "Use a translation key.",
+  })),
+);
+
+const restrictedSyntax = [
+  {
+    selector: "ExportDefaultDeclaration",
+    message: "Use a named export.",
+  },
+  {
+    selector:
+      "MemberExpression[object.type='MetaProperty'][property.name='glob']",
+    message: "The dependency rules cannot see import.meta.glob.",
+  },
+];
 
 export default defineConfig(
   includeIgnoreFile(fileURLToPath(new URL(".gitignore", import.meta.url))),
@@ -29,27 +66,7 @@ export default defineConfig(
     ],
     languageOptions: { parserOptions: { projectService: true } },
     rules: {
-      "no-restricted-syntax": [
-        "error",
-        {
-          selector: "ExportDefaultDeclaration",
-          message: "Use a named export.",
-        },
-        {
-          selector:
-            "MemberExpression[object.type='MetaProperty'][property.name='glob']",
-          message: "The dependency rules cannot see import.meta.glob.",
-        },
-        ...[
-          "Literal[value=/[a-zÀ-ỹ]/i]",
-          "TemplateLiteral:has(TemplateElement[value.raw=/[a-zÀ-ỹ]/i])",
-        ].map((text) => ({
-          // i18next/no-literal-string skips some of these attributes on HTML
-          // and SVG tags. Keys passed to a function and compared values are fine.
-          selector: `JSXAttribute[name.name=${TEXT_ATTRIBUTES}] ${text}:not(CallExpression *, BinaryExpression[operator=/^[!=]=/] > *, MemberExpression > *)`,
-          message: "Use a translation key.",
-        })),
-      ],
+      "no-restricted-syntax": ["error", ...restrictedSyntax],
     },
   },
   {
@@ -57,11 +74,14 @@ export default defineConfig(
     ignores: ["**/*.test.tsx"],
     plugins: { i18next },
     rules: {
+      "no-restricted-syntax": ["error", ...restrictedSyntax, ...literalText],
       "i18next/no-literal-string": [
         "error",
         {
           // Also finds text in constants, state and helpers of a component.
           mode: "all",
+          // By default text inside <Trans> is allowed, even without a key.
+          "jsx-components": { exclude: [] },
           callees: { exclude: ["t", "Error", "getElementById"] },
           "should-validate-template": true,
           // By default words in capitals, such as "OK", are allowed too.

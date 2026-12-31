@@ -58,15 +58,26 @@ const RULES = [
     reason: "color function",
   },
   {
-    // `bg-[red]`, `border-[1px_solid_red]`.
-    pattern: new RegExp(`-\\[[^\\]\\s]*?${NAME}[^\\]\\s]*\\]`, "gi"),
+    // `bg-[red]`, `border-[1px_solid_red]`, `[--x:red]`.
+    pattern: new RegExp(
+      `(?:-\\[|\\[[a-z-]+:)[^\\]\\s]*?${NAME}[^\\]\\s]*\\]`,
+      "gi",
+    ),
     reason: "named color in a class",
   },
   {
-    // `color: red`, `fill="white"`, `color: on ? "red" : "blue"`. The value ends
-    // at a brace, a semicolon, or a comma at the end of a line.
+    // Any CSS value, up to the end of its declaration.
+    only: /\.css$/,
+    pattern: new RegExp(`(?<=[\\w-]\\s*):[^;{}]*?${NAME}(?=[^{}]*[;}])`, "gi"),
+    reason: "named color",
+  },
+  {
+    // `fill="white"`, `color: on ? "red" : "blue"`. The value may hold braces, as
+    // in `${width}px`. It ends at a semicolon, at a comma at the end of a line,
+    // or at the next JSX attribute.
+    only: /\.(?!css$)\w+$/,
     pattern: new RegExp(
-      `(?:color|background|fill|stroke|border|outline|shadow)[\\w-]*["']?\\s*[:=][\\s{]*(?:[^;{},]|,(?!\\s*\\n))*?${NAME}`,
+      `(?:color|background|fill|stroke|border|outline|shadow|filter|decoration|--[\\w-]+)[\\w-]*["'\\]]*\\s*[:=][\\s{]*(?:\\$?\\{[^{}]*\\}|(?!\\s[\\w-]+=["{])[^;{},]|,(?!\\s*\\n))*?${NAME}`,
       "gi",
     ),
     reason: "named color",
@@ -87,7 +98,8 @@ const files = readdirSync("src", { recursive: true, encoding: "utf8" })
 let violations = 0;
 for (const path of files) {
   const content = readFileSync(path, "utf8");
-  for (const { pattern, reason } of RULES) {
+  for (const { only, pattern, reason } of RULES) {
+    if (only && !only.test(path)) continue;
     for (const match of content.matchAll(pattern)) {
       const line = content.slice(0, match.index).split("\n").length;
       console.error(
