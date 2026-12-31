@@ -82,7 +82,7 @@ These four matter in every task:
 |---|---|
 | `pnpm check` | Runs every check below, and stops at the first that fails |
 | `pnpm check:types` | TypeScript, including unknown translation keys |
-| `pnpm check:lint` | ESLint, including import order and literal interface text |
+| `pnpm check:lint` | ESLint, including import order and literal interface text. It finds text only in components (`.tsx`), so keep interface text out of `.ts` files by hand |
 | `pnpm check:format` | Prettier and `cargo fmt`; Markdown is formatted by hand |
 | `pnpm check:deps` | Dependency rules 1 to 3 of spec section 7.3, in `.dependency-cruiser.js` |
 | `pnpm check:colors` | Color values and palette names outside `src/shared/theme`, in `scripts/check-colors.js` |

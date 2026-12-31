@@ -131,6 +131,12 @@ function* colorsInCss(content) {
 }
 
 function* colorsInMarkup(content) {
+  for (const match of content.matchAll(/(<style[^>]*>)([^<]*)/gi)) {
+    const start = match.index + match[1].length;
+    for (const [index, color] of colorsInCss(match[2])) {
+      yield [start + index, color];
+    }
+  }
   for (const match of content.matchAll(/([\w:-]+)\s*=\s*["']([^"']*)["']/g)) {
     const color = findColor(match[2], match[1]);
     if (color) yield [match.index, color];
