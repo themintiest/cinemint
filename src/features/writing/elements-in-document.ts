@@ -27,28 +27,19 @@ export function elementNodes(
   return found;
 }
 
+/**
+ * The lines that a command on the selection changes, and whose type the menu
+ * shows. A line that the selection only touches at its start or end does not
+ * look selected, so it is left out. That includes an empty line at either end
+ * of the selection. When no line is left, it is the one with the cursor.
+ */
 export function selectedElementNodes(selection: Selection): ElementNode[] {
-  const { $from, from, to } = selection;
-  const found = elementNodes($from.doc, from, to);
-
-  // Selecting a whole line often ends at the start of the next one, or starts
-  // at the end of the one before, where nothing looks selected. An empty line
-  // has no other place to start or end, so it counts.
-  const last = found.at(-1);
-  if (found.length > 1 && last?.node.childCount && to === textStart(last)) {
-    found.pop();
-  }
-  const [first] = found;
-  if (
-    found.length > 1 &&
-    first?.node.childCount &&
-    from === textStart(first) + first.node.content.size
-  ) {
-    found.shift();
-  }
-  return found;
-}
-
-function textStart({ position }: ElementNode): number {
-  return position + 1;
+  const { $from, from, to, head } = selection;
+  const covered = elementNodes($from.doc, from, to).filter(
+    ({ node, position }) => {
+      const start = position + 1;
+      return from < start + node.content.size && to > start;
+    },
+  );
+  return covered.length > 0 ? covered : elementNodes($from.doc, head, head);
 }

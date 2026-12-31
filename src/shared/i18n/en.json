@@ -23,7 +23,7 @@
   },
   "screenplay": {
     "untitled": "Untitled screenplay",
-    "text": "Screenplay text"
+    "text": "Screenplay content"
   },
   "typeMenu": {
     "label": "Line type: {{type}}",

@@ -193,52 +193,47 @@ describe("changing the type", () => {
     expect([$to.parent.textContent, $to.parentOffset]).toEqual(["bốn", 1]);
   });
 
-  test("a selection that ends before the first letter of a line leaves it out", () => {
-    const state = open([
-      element("1", "action", "một"),
-      element("2", "action", "hai"),
-    ]);
-    const changed = run(
-      select(state, [0, 0], [1, 0]),
-      setElementType("special"),
-    );
-    expect(read(changed).map(({ type }) => type)).toEqual([
-      "special",
-      "action",
-    ]);
-  });
-
-  test("a selection that starts after the last letter of a line leaves it out", () => {
-    const state = open([
+  describe("the lines that change are those the button shows", () => {
+    // Every line has its own type, so the button is only "mixed" when more
+    // than one line would change.
+    const lines = [
       element("1", "sceneHeading", "một"),
-      element("2", "action", "hai"),
-      element("3", "action", "ba"),
-    ]);
-    const typesAfter = (from: [number, number], to: [number, number]) =>
-      read(run(select(state, from, to), setElementType("shot"))).map(
-        ({ type }) => type,
-      );
-    expect(typesAfter([0, 3], [1, 3])).toEqual([
-      "sceneHeading",
-      "shot",
-      "action",
-    ]);
-    // Only the break between two lines is selected: the first one changes.
-    expect(typesAfter([0, 3], [1, 0])).toEqual(["shot", "action", "action"]);
-  });
+      element("2", "action"),
+      element("3", "dialogue", "hai"),
+      element("4", "character"),
+      element("5", "special", "ba"),
+    ];
 
-  test("an empty last line is changed with the others", () => {
-    const state = run(
-      open([
-        element("1", "action", "một"),
-        element("2", "action"),
-        element("3", "action"),
-      ]),
-      selectAllText,
-    );
-    expect(
-      read(run(state, setElementType("shot"))).map(({ type }) => type),
-    ).toEqual(["shot", "shot", "shot"]);
+    type Place = [element: number, offset: number];
+    const cases: [name: string, from: Place, to: Place, changed: string[]][] = [
+      ["a cursor in a line", [0, 1], [0, 1], ["1"]],
+      ["a cursor at the start of a line", [2, 0], [2, 0], ["3"]],
+      ["a cursor at the end of a line", [2, 3], [2, 3], ["3"]],
+      ["a cursor in an empty line", [1, 0], [1, 0], ["2"]],
+      ["a line touched at its end", [0, 3], [2, 3], ["2", "3"]],
+      ["a line touched at its start", [0, 0], [2, 0], ["1", "2"]],
+      ["an empty line at the start", [1, 0], [2, 3], ["3"]],
+      ["an empty line at the end", [2, 0], [3, 0], ["3"]],
+      ["an empty line at both ends", [1, 0], [3, 0], ["3"]],
+      ["an empty line in between", [0, 1], [4, 1], ["1", "2", "3", "4", "5"]],
+      // Nothing is left in these, so the line with the cursor changes.
+      ["only a line break, cursor below", [0, 3], [1, 0], ["2"]],
+      ["only a line break, cursor above", [1, 0], [0, 3], ["1"]],
+      ["only a line break after an empty line", [1, 0], [2, 0], ["3"]],
+    ];
+
+    test.each(cases)("%s", (_name, from, to, expected) => {
+      const state = select(open(lines), from, to);
+      const changed = read(run(state, setElementType("shot")))
+        .filter(({ type }) => type === "shot")
+        .map(({ id }) => id);
+      expect(changed).toEqual(expected);
+
+      const only = lines.find(({ id }) => id === expected[0]);
+      expect(selectedElementType(state.selection)).toBe(
+        expected.length === 1 ? only?.type : "mixed",
+      );
+    });
   });
 
   test("does nothing while an input method is composing", () => {
