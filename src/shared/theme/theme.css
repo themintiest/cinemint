@@ -1,0 +1,62 @@
+@import "tailwindcss" source("../..");
+
+/* The palette: raw values. Only the tokens below may refer to it. */
+:root {
+  --palette-mint-50: #f0faf6;
+  --palette-mint-100: #def4ea;
+  --palette-mint-200: #c3e9da;
+  --palette-mint-300: #96d5be;
+  --palette-mint-500: #4d957e;
+  --palette-mint-600: #187a5e;
+  --palette-mint-700: #115f49;
+  --palette-mint-900: #0c3a2e;
+  --palette-leaf-ink: #17302a;
+  --palette-leaf-soft: #4c675e;
+  --palette-white: #ffffff;
+  --palette-rose: #b3324a;
+  --palette-rose-pale: #fdecef;
+  --palette-lemon: #ffe58a;
+  --palette-lemon-deep: #ffbf47;
+  --palette-shade: rgba(12, 58, 46, 0.16);
+}
+
+/*
+ * The tokens: one name for each purpose. Components use only these, through
+ * classes such as `bg-card`. theme.test.ts checks their contrast.
+ */
+@theme {
+  /* Remove Tailwind's own colors, including those inside its shadows. */
+  --color-*: initial;
+  --shadow-*: initial;
+  --inset-shadow-*: initial;
+  --drop-shadow-*: initial;
+  --text-shadow-*: initial;
+
+  --color-background: var(--palette-mint-200);
+  --color-card: var(--palette-white);
+  --color-chrome: var(--palette-mint-50);
+  --color-foreground: var(--palette-leaf-ink);
+  --color-muted-foreground: var(--palette-leaf-soft);
+  --color-hint: var(--palette-leaf-soft);
+  --color-primary: var(--palette-mint-600);
+  --color-primary-hover: var(--palette-mint-700);
+  --color-primary-foreground: var(--palette-white);
+  --color-accent: var(--palette-mint-100);
+  --color-accent-strong: var(--palette-mint-200);
+  --color-input: var(--palette-mint-500);
+  --color-ring: var(--palette-mint-600);
+  --color-destructive: var(--palette-rose);
+  --color-destructive-soft: var(--palette-rose-pale);
+  --color-find: var(--palette-lemon);
+  --color-find-current: var(--palette-lemon-deep);
+  --color-shadow: var(--palette-shade);
+
+  --shadow-page: 0 2px 14px var(--color-shadow);
+}
+
+@layer base {
+  body {
+    background-color: var(--color-background);
+    color: var(--color-foreground);
+  }
+}

@@ -2,7 +2,7 @@
 
 Offline desktop app for writing screenplays, Vietnamese first. Tauri 2, React, TypeScript, Vite, pnpm. Each screenplay is one `.scrx` JSON file that the writer owns. GPL-3.0-or-later.
 
-**Current stage: milestone 1 (Foundation), with spike B in parallel. The app opens an empty window.** Update this line when the stage changes.
+**Current stage: milestone 1 (Foundation), with spike B in parallel. The app opens a window with a blank page, titled in Vietnamese or English.** Update this line when the stage changes.
 
 ## Sources of truth
 
@@ -81,18 +81,19 @@ These four matter in every task:
 | Command | Does |
 |---|---|
 | `pnpm check` | Runs every check below, and stops at the first that fails |
-| `pnpm check:types` | TypeScript |
-| `pnpm check:lint` | ESLint, including import order |
+| `pnpm check:types` | TypeScript, including unknown translation keys |
+| `pnpm check:lint` | ESLint, including import order and literal interface text. It finds text only in components (`.tsx`), so keep interface text out of `.ts` files by hand |
 | `pnpm check:format` | Prettier and `cargo fmt`; Markdown is formatted by hand |
 | `pnpm check:deps` | Dependency rules 1 to 3 of spec section 7.3, in `.dependency-cruiser.js` |
+| `pnpm check:colors` | Color values and palette names outside `src/shared/theme`, in `scripts/check-colors.js` |
 | `pnpm check:licenses` | Licenses of all npm packages, in `scripts/check-npm-licenses.js`, and Rust crates, in `src-tauri/deny.toml` |
-| `pnpm test` | Vitest |
+| `pnpm test` | Vitest, including equal keys in `vi.json` and `en.json`, and the contrast of the color tokens |
 | `pnpm check:rust` | Clippy and `cargo test` |
 | `pnpm format` | Fixes formatting; `pnpm check:lint --fix` fixes import order |
 | `pnpm app:dev` | Starts the app in development |
 | `pnpm app:build` | Builds the app and its installer |
 
-GitHub Actions calls `pnpm check` on Windows and macOS for each pull request, and defines no checks of its own. `.github/workflows/build.yml` builds the installers only when started by hand, on any branch. Pull requests and merges never build them. Section 8.1 of the spec says when to build by hand. Report an installer that nobody has opened on a real Mac as "built, not tested on macOS". Add a new check to `pnpm check`, and list it here. Translation and color checks do not exist yet.
+GitHub Actions calls `pnpm check` on Windows and macOS for each pull request, and defines no checks of its own. `.github/workflows/build.yml` builds the installers only when started by hand, on any branch. Pull requests and merges never build them. Section 8.1 of the spec says when to build by hand. Report an installer that nobody has opened on a real Mac as "built, not tested on macOS". Add a new check to `pnpm check`, and list it here.
 
 TypeScript stays on 6.0 until `typescript-eslint` supports 7.
 

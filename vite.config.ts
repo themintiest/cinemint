@@ -1,8 +1,9 @@
+import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), tailwindcss()],
   // Keep Rust errors visible when Vite runs inside `tauri dev`.
   clearScreen: false,
   server: {
@@ -15,5 +16,6 @@ export default defineConfig({
     // The oldest webviews the app supports: WebView2 updates itself, macOS 15 ships Safari 18.
     target: ["chrome111", "safari18"],
   },
-  test: { dir: "src" },
+  // Vitest reads every CSS file as empty by default; the contrast test needs it.
+  test: { dir: "src", css: true },
 });
