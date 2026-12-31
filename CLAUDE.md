@@ -1,0 +1,89 @@
+# Cinemint
+
+Offline desktop app for writing screenplays, Vietnamese first. Tauri 2, React, TypeScript, Vite, pnpm. Each screenplay is one `.scrx` JSON file that the writer owns. GPL-3.0-or-later.
+
+**Current stage: milestone 1 (Foundation), with spike B in parallel. No code exists yet.** Update this line when the stage changes.
+
+## Sources of truth
+
+- `docs/SPEC.md` is the product and architecture spec. It is long: list its headings with `grep -n '^#' docs/SPEC.md`, then read only the sections the task touches.
+- Labels in the spec: **Decided** means build on it, and only the owner can change it. **Proposed** means follow it unless you find a problem, then say so. **Deferred** means do not build it.
+- `docs/mockup/layout-and-colors.md` has sizes and colors. `docs/mockup/cinemint-mockup.html` shows layout and behavior: open it in a browser, and do not read the file (over 600 KB, embedded fonts). Copy no code from it.
+- If these disagree, the spec wins. If the spec contradicts itself or leaves out something that affects behavior, ask. Do not invent product rules.
+- When a decision changes, update the spec in the same change: the section itself and the decision table in section 10.
+
+| Working on | Read in the spec |
+|---|---|
+| Milestones, acceptance, spikes | 9.1 to 9.3 |
+| Enter, Tab, shortcuts, undo | 3.1, 3.6 |
+| Hints, autocomplete, find | 3.2 to 3.4 |
+| Main window, Settings | 3.8, 3.7 |
+| Elements, IDs, text storage | 4.2 to 4.5 |
+| File format, saving, conflicts | 5.1 to 5.3 |
+| Fonts, page layout, export | 6.1 to 6.4 |
+| Folders, dependencies, ports | 7.2 to 7.5 |
+| Translations, colors | 7.6, 7.7 |
+
+## Structure
+
+The full tree is in section 7.2 of the spec.
+
+- `src/app/`: startup and layout; connects the features in `composition.ts`
+- `src/core/`: the rules of a screenplay, in plain TypeScript; imports nothing outside itself
+- `src/features/<name>/`: one folder per feature; a feature never imports another feature
+- `src/platform/tauri/`: implementations of the ports; the only place that imports Tauri
+- `src/shared/`: interface components, translations and color tokens
+
+`src-tauri/` holds the Rust side: file writes and PDF rendering.
+
+## Rules by area
+
+Files in `.claude/rules/` load when you open a matching file. Before you create the first file in an area, read its rule file yourself.
+
+| File | Covers |
+|---|---|
+| `architecture.md` | Dependencies, ports, when to add a layer |
+| `typescript.md` | Naming and code style |
+| `editor.md` | Vietnamese input, undo, Tiptap |
+| `file-format.md` | `.scrx` files, saving, IDs |
+| `export.md` | Page layout, PDF, Fountain, Final Draft |
+| `ui.md` | Translations, colors, look |
+| `testing.md` | What to test and how |
+
+These four matter in every task:
+
+1. Never lose the writer's work. Never overwrite a changed file without asking.
+2. Never change the structure of the `.scrx` file without the owner's approval.
+3. Never change text while the writer is typing Vietnamese.
+4. No visible text and no color values inside components.
+
+## Scope
+
+- Build only the current ticket. The MVP is section 2.1; milestones are in 9.2.
+- Story pages, script breakdown, the shot list, notes, dual dialogue, import and revisions come after the MVP. Add no fields, folders or interfaces for them now. Section 4.6 lists the only preparations allowed.
+- Spike code is throwaway. Keep it out of `src/` and do not grow it into the real feature.
+
+## Dependencies
+
+- Check current documentation for Tauri, Tiptap, Tailwind and Typst instead of relying on memory.
+- Give the reason for each new dependency, and check that its license works with GPL-3.0-or-later.
+- Do not add `@tiptap-pro` packages. Do not commit Courier New or any other proprietary font.
+
+## This repository is public
+
+- Tickets are local files in `.scratch/`, which git ignores. Never force-add them, and do not quote them in commits, pull requests or docs.
+- Do not commit the first writer's brief or anyone's real screenplay. Write sample scripts for tests.
+- Do not commit secrets or signing keys.
+
+## Commands
+
+None exist yet. Milestone 1 should provide one command, proposed as `pnpm check`, that runs every check: types, lint, formatting, dependency rules, translation and color checks, Vitest and `cargo test`. GitHub Actions calls that command and defines no checks of its own. List the real commands here once they work.
+
+When you scaffold the app, generate it in a temporary folder and move the files in, so that the generator does not overwrite `README.md`, `.gitignore` or `docs/`.
+
+## Done means
+
+- All checks pass. Never skip or weaken a test to get there.
+- The summary says what was not tested, especially on macOS or with a real input method.
+- Code, comments, commits and docs are in English.
+- Commit messages follow Conventional Commits, such as `feat: add scene list` or `fix: keep scene ID on split`.

@@ -1,0 +1,39 @@
+# Private: local tickets, personal Claude Code settings, private notes
+.scratch/
+CLAUDE.local.md
+.claude/settings.local.json
+.claude/worktrees/
+.claude/
+/private/
+
+# Dependencies and builds
+node_modules/
+dist/
+dist-ssr/
+coverage/
+target/
+src-tauri/gen/schemas/
+/docs
+
+# Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.p12
+*.pfx
+*.key
+
+# Logs and local files
+*.log
+*.local
+*.tsbuildinfo
+
+# Editors and systems
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+Desktop.ini
+*.sw?
