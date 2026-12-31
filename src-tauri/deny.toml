@@ -1,0 +1,18 @@
+# License rules for the Rust crates, direct and transitive, on every platform.
+# npm packages are covered by scripts/check-npm-licenses.js.
+
+[licenses]
+# Each of these is compatible with GPL-3.0-or-later.
+allow = [
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-3-Clause",
+    "MIT",
+    # Compatible unless a file is marked "Incompatible With Secondary Licenses".
+    "MPL-2.0",
+    "Unicode-3.0",
+    "Zlib",
+]
+include-dev = true
+# The app itself, which is not published as a crate.
+private = { ignore = true }
