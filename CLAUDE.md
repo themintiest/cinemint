@@ -71,8 +71,8 @@ These four matter in every task:
 
 ## This repository is public
 
-- `docs/` and `.claude/` are in the private repository `cinemint-docs`. Commit spec changes there. Checks and CI must not depend on them.
-- Tickets are local files in `.scratch/`, which git ignores. Never force-add them, and do not quote them in commits, pull requests or docs.
+- `docs/`, `.claude/` and `.scratch/` are in the private repository `cinemint-docs`. Commit spec and ticket changes there. Checks and CI must not depend on them.
+- Tickets are files in `.scratch/`, versioned only in the private `cinemint-docs`. This repository ignores them: never add them here, and do not quote them in commits, pull requests or docs.
 - Do not commit the first writer's brief or anyone's real screenplay. Write sample scripts for tests.
 - Do not commit secrets or signing keys.
 
