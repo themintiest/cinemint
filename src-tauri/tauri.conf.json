@@ -21,6 +21,7 @@
   },
   "bundle": {
     "active": true,
+    "publisher": "themintiest",
     "targets": ["nsis", "dmg", "appimage"],
     "icon": [
       "icons/32x32.png",
