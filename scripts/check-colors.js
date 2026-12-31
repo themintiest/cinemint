@@ -87,7 +87,22 @@ function ownerName(node, source) {
     ) {
       return at.name.getText(source).replace(/^["'[]+|["'\]]+$/g, "");
     }
-    if (ts.isCallExpression(at) || ts.isStatement(at)) return undefined;
+    // `element.style.border = "..."`
+    if (
+      ts.isBinaryExpression(at) &&
+      at.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+      ts.isPropertyAccessExpression(at.left)
+    ) {
+      return at.left.name.text;
+    }
+    if (ts.isCallExpression(at)) {
+      // `element.style.setProperty("border", "...")`
+      const isSetProperty = /\.setProperty$/.test(
+        at.expression.getText(source),
+      );
+      return isSetProperty ? "style" : undefined;
+    }
+    if (ts.isStatement(at)) return undefined;
   }
   return undefined;
 }

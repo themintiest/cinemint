@@ -46,7 +46,7 @@ for (const literal of [
   `TemplateLiteral:has(TemplateElement[value.raw=${LIKELY_TEXT}])`,
 ]) {
   literalText.push({
-    selector: `CallExpression:matches([callee.name='t'], [callee.property.name='t']) > ObjectExpression > Property > ${literal}`,
+    selector: `CallExpression:matches([callee.name='t'], [callee.property.name='t']) > ObjectExpression ${literal}:not(CallExpression[callee.name='t'] CallExpression[callee.name='t'] *, BinaryExpression[operator=/^[!=]=/] > *, Property > .key)`,
     message: "Use a translation key.",
   });
 }
