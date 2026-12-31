@@ -48,7 +48,8 @@ export function ElementTypeMenu({ editor }: { editor: Editor }) {
           <Menu.Popup
             className="max-h-(--available-height) min-w-(--anchor-width) overflow-y-auto rounded-md border border-control bg-card p-1 shadow-page outline-none"
             finalFocus={() => {
-              if (!hasChosen.current) return true;
+              // A click on the page closes the menu and already has the focus.
+              if (!hasChosen.current) return !editor.view.hasFocus();
               // The writer goes on typing. Focusing the element alone would
               // leave the cursor of the webview elsewhere than the selection.
               editor.view.focus();

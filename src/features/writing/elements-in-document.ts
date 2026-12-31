@@ -28,13 +28,27 @@ export function elementNodes(
 }
 
 export function selectedElementNodes(selection: Selection): ElementNode[] {
-  const { $from, from, to, empty } = selection;
+  const { $from, from, to } = selection;
   const found = elementNodes($from.doc, from, to);
+
+  // Selecting a whole line often ends at the start of the next one, or starts
+  // at the end of the one before, where nothing looks selected. An empty line
+  // has no other place to start or end, so it counts.
   const last = found.at(-1);
-  // Selecting a whole line often ends at the start of the next one, where
-  // nothing looks selected. An empty line has no other place to end.
-  const endsBeforeText =
-    last && last.node.content.size > 0 && to === last.position + 1;
-  if (!empty && found.length > 1 && endsBeforeText) found.pop();
+  if (found.length > 1 && last?.node.childCount && to === textStart(last)) {
+    found.pop();
+  }
+  const [first] = found;
+  if (
+    found.length > 1 &&
+    first?.node.childCount &&
+    from === textStart(first) + first.node.content.size
+  ) {
+    found.shift();
+  }
   return found;
+}
+
+function textStart({ position }: ElementNode): number {
+  return position + 1;
 }

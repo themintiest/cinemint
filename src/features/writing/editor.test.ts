@@ -208,6 +208,25 @@ describe("changing the type", () => {
     ]);
   });
 
+  test("a selection that starts after the last letter of a line leaves it out", () => {
+    const state = open([
+      element("1", "sceneHeading", "một"),
+      element("2", "action", "hai"),
+      element("3", "action", "ba"),
+    ]);
+    const typesAfter = (from: [number, number], to: [number, number]) =>
+      read(run(select(state, from, to), setElementType("shot"))).map(
+        ({ type }) => type,
+      );
+    expect(typesAfter([0, 3], [1, 3])).toEqual([
+      "sceneHeading",
+      "shot",
+      "action",
+    ]);
+    // Only the break between two lines is selected: the first one changes.
+    expect(typesAfter([0, 3], [1, 0])).toEqual(["shot", "action", "action"]);
+  });
+
   test("an empty last line is changed with the others", () => {
     const state = run(
       open([
