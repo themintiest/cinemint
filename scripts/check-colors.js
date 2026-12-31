@@ -55,7 +55,7 @@ const VALUES = [
 ];
 // Properties and attributes whose value may hold a color among other words.
 const STYLE_NAME =
-  /^(?:--.*|style|color|fill|stroke|background|border|outline|filter|(?:border|box|text)-?(?:top|right|bottom|left|block|inline|shadow|decoration)|.*color)$/i;
+  /^(?:--.*|style|fill|stroke|filter|(?:background|border|outline|columnRule|column-rule|textDecoration|text-decoration|mask).*|(?:box|text)-?shadow|.*color)$/i;
 
 /** Finds a color in the value of `name`, which is a property or an attribute. */
 function findColor(value, name = "") {
@@ -68,8 +68,17 @@ function findColor(value, name = "") {
   return STYLE_NAME.test(name) ? NAMED.exec(text)?.[0] : undefined;
 }
 
+/** The attribute `style={...}` or the element `<style>`. */
+function isStyle(node) {
+  return (
+    (ts.isJsxAttribute(node) && node.name.getText() === "style") ||
+    (ts.isJsxElement(node) && node.openingElement.tagName.getText() === "style")
+  );
+}
+
 /** The property, attribute or variable that a string is a value of. */
 function ownerName(node, source) {
+  if (ts.findAncestor(node, isStyle)) return "style";
   for (let at = node.parent; at; at = at.parent) {
     if (
       ts.isPropertyAssignment(at) ||
@@ -83,10 +92,13 @@ function ownerName(node, source) {
   return undefined;
 }
 
-/** Words that are compared or passed on, such as `text.includes("orange")`. */
+const COMPARING = /\.(?:includes|startsWith|endsWith|indexOf|has|get)$/;
+
+/** Words that are only compared, such as `text.includes("orange")`. */
 function isPlainWord({ parent }) {
   return (
-    ts.isCallExpression(parent) ||
+    (ts.isCallExpression(parent) &&
+      COMPARING.test(parent.expression.getText())) ||
     ts.isCaseClause(parent) ||
     ts.isLiteralTypeNode(parent) ||
     (ts.isBinaryExpression(parent) &&
@@ -131,14 +143,16 @@ function* colorsInCss(content) {
 }
 
 function* colorsInMarkup(content) {
-  for (const match of content.matchAll(/(<style[^>]*>)([^<]*)/gi)) {
+  for (const match of content.matchAll(/(<style[^>]*>)([\s\S]*?)<\/style>/gi)) {
     const start = match.index + match[1].length;
     for (const [index, color] of colorsInCss(match[2])) {
       yield [start + index, color];
     }
   }
-  for (const match of content.matchAll(/([\w:-]+)\s*=\s*["']([^"']*)["']/g)) {
-    const color = findColor(match[2], match[1]);
+  for (const match of content.matchAll(
+    /([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/g,
+  )) {
+    const color = findColor(match[2] ?? match[3] ?? match[4], match[1]);
     if (color) yield [match.index, color];
   }
 }

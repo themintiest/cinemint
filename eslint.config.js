@@ -18,16 +18,17 @@ const TEXT_PLACES = [
     ANY_TEXT,
   ],
   [
-    "JSXAttribute[name.name!=/^(alt|className|d|key|label|placeholder|style|title|value|aria-.*)$/]",
+    "JSXAttribute[name.name!=/^(alt|label|placeholder|title|value|aria-.*)$/]",
     LIKELY_TEXT,
   ],
   ["TSEnumMember", LIKELY_TEXT],
   ["VariableDeclarator[id.name=/^[A-Z_]+$/]", LIKELY_TEXT],
   ["AssignmentPattern", LIKELY_TEXT],
 ];
-// Keys passed to `t`, and values that are only compared.
+// Attributes that show no text, also on an element passed as a prop, keys passed
+// to `t`, and values that are only compared.
 const NOT_TEXT =
-  "CallExpression[callee.name='t'] *, CallExpression[callee.property.name='t'] *, NewExpression[callee.name='Error'] *, BinaryExpression[operator=/^[!=]=/] > *, MemberExpression > *, SwitchCase > *, Property > .key";
+  "JSXAttribute[name.name=/^(className|d|id|key|role|style|type)$/] *, CallExpression[callee.name='t'] *, CallExpression[callee.property.name='t'] *, NewExpression[callee.name='Error'] *, BinaryExpression[operator=/^[!=]=/] > *, MemberExpression > *, SwitchCase > *, Property > .key";
 
 const literalText = TEXT_PLACES.flatMap(([place, text]) =>
   [
@@ -38,6 +39,17 @@ const literalText = TEXT_PLACES.flatMap(([place, text]) =>
     message: "Use a translation key.",
   })),
 );
+
+// The key is fine, but a value for a placeholder is shown: t(key, { name: "Text" }).
+for (const literal of [
+  `Literal[value=${LIKELY_TEXT}]`,
+  `TemplateLiteral:has(TemplateElement[value.raw=${LIKELY_TEXT}])`,
+]) {
+  literalText.push({
+    selector: `CallExpression:matches([callee.name='t'], [callee.property.name='t']) > ObjectExpression > Property > ${literal}`,
+    message: "Use a translation key.",
+  });
+}
 
 const restrictedSyntax = [
   {
@@ -86,6 +98,8 @@ export default defineConfig(
           mode: "all",
           // By default text inside <Trans> is allowed, even without a key.
           "jsx-components": { exclude: [] },
+          // By default text under a key in capitals is allowed.
+          "object-properties": { exclude: [] },
           callees: { exclude: ["t", "Error", "getElementById"] },
           "should-validate-template": true,
           // By default words in capitals, such as "OK", are allowed too.
