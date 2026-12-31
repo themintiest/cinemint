@@ -14,11 +14,7 @@ A simple desktop app for writing screenplays, built to work well with Vietnamese
 
 The first version targets Windows 10 (22H2) or newer and macOS 15 or newer. Linux builds will be experimental.
 
-## Documents
-
-- [Product and architecture spec](docs/SPEC.md)
-- [Layout and colors](docs/mockup/layout-and-colors.md)
-- Mockup: download [cinemint-mockup.html](docs/mockup/cinemint-mockup.html) and open it in a browser. It is a design sketch, not the app.
+## Development
 
 Built with Tauri 2, React and TypeScript. Build instructions will be added once the first milestone works.
 
@@ -26,6 +22,6 @@ Built with Tauri 2, React and TypeScript. Build instructions will be added once 
 
 Cinemint is free software under the GNU General Public License, version 3 or any later version (`GPL-3.0-or-later`). See [LICENSE](LICENSE).
 
-The fonts used by the mockup have their own licenses, in [docs/mockup/fonts](docs/mockup/fonts).
+The bundled font Cinemint Mono has its own license, the SIL Open Font License 1.1, in [assets/fonts/cinemint-mono](assets/fonts/cinemint-mono/OFL.txt).
 
 Final Draft is a trademark of its owner. Cinemint is not affiliated with it.

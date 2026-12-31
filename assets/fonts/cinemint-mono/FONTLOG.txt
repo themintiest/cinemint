@@ -1,0 +1,12 @@
+Cinemint Mono, trial 1, 2026-12-30
+
+Modified version of Courier Prime VN, under the SIL Open Font License 1.1 (see OFL.txt).
+Original design: Courier Prime, Alan Dague-Greene, Quote-Unquote Apps.
+Vietnamese letters: Vietnamese Font Editor, https://vietfont.vn
+
+Changes, made by build_font.py:
+- Every letter is 0.6 em wide. The horn of U and O now ends inside the letter's own cell.
+- Vietnamese accents end at most 0.80 em above the baseline. On capitals with two accents,
+  the second one stands beside the circumflex or inside the breve.
+- Line metrics are those of the original Courier Prime. Hinting was made again with ttfautohint.
+- The family was renamed.
