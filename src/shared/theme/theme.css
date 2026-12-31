@@ -43,6 +43,8 @@
   --color-primary-foreground: var(--palette-white);
   --color-accent: var(--palette-mint-100);
   --color-accent-strong: var(--palette-mint-200);
+  /* Only for popups and buttons that are clear without their outline. */
+  --color-control: var(--palette-mint-300);
   --color-input: var(--palette-mint-500);
   --color-ring: var(--palette-mint-600);
   --color-destructive: var(--palette-rose);

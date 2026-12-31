@@ -1,0 +1,48 @@
+import type { Command } from "@tiptap/pm/state";
+
+import { ELEMENT_STYLES, type ElementType } from "../../core/element-types";
+import { findEnclosingParentheses } from "../../core/parentheses";
+import { selectedElementNodes } from "./elements-in-document";
+
+/** Changes every selected element to one type. IDs and formatting stay. */
+export function setElementType(type: ElementType): Command {
+  return (state, dispatch, view) => {
+    // Changing the line now could lose the letters an input method is composing.
+    if (view?.composing) return false;
+
+    const { canBeCentered, parentheses } = ELEMENT_STYLES[type];
+    const tr = state.tr;
+    for (const { node, position } of selectedElementNodes(state.selection)) {
+      if (node.attrs.elementType === type) continue;
+
+      const start = tr.mapping.map(position);
+      tr.setNodeAttribute(start, "elementType", type);
+      if (node.attrs.centered && !canBeCentered) {
+        tr.setNodeAttribute(start, "centered", false);
+      }
+
+      const pair = parentheses && findEnclosingParentheses(node.textContent);
+      if (pair) {
+        const text = start + 1;
+        tr.delete(text + pair.close, text + pair.close + 1);
+        tr.delete(text + pair.open, text + pair.open + 1);
+      }
+    }
+    if (!tr.docChanged) return false;
+    dispatch?.(tr);
+    return true;
+  };
+}
+
+/** The type of the selected elements, or "mixed" when they differ. */
+export function selectedElementType(
+  selection: Parameters<typeof selectedElementNodes>[0],
+): ElementType | "mixed" {
+  const types = new Set(
+    selectedElementNodes(selection).map(
+      ({ node }) => node.attrs.elementType as ElementType,
+    ),
+  );
+  const [first] = types;
+  return first && types.size === 1 ? first : "mixed";
+}

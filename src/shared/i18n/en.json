@@ -1,6 +1,33 @@
 {
+  "elementDescription": {
+    "sceneHeading": "",
+    "action": "",
+    "character": "",
+    "parenthetical": "",
+    "dialogue": "",
+    "transition": "",
+    "subheader": "",
+    "special": "",
+    "shot": ""
+  },
+  "elementType": {
+    "sceneHeading": "Scene Heading",
+    "action": "Action",
+    "character": "Character",
+    "parenthetical": "Parenthetical",
+    "dialogue": "Dialogue",
+    "transition": "Transition",
+    "subheader": "Subheader",
+    "special": "Special",
+    "shot": "Shot"
+  },
   "screenplay": {
-    "untitled": "Untitled screenplay"
+    "untitled": "Untitled screenplay",
+    "text": "Screenplay text"
+  },
+  "typeMenu": {
+    "label": "Line type: {{type}}",
+    "mixed": "Several types"
   },
   "window": {
     "title": "{{name}} - Cinemint"
