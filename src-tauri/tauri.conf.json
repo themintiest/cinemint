@@ -9,7 +9,15 @@
     "frontendDist": "../dist"
   },
   "app": {
-    "windows": [{ "title": "Cinemint", "width": 1200, "height": 800 }]
+    "windows": [
+      {
+        "title": "Cinemint",
+        "width": 1200,
+        "height": 800,
+        "center": true,
+        "preventOverflow": true
+      }
+    ]
   },
   "bundle": {
     "active": true,
