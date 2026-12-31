@@ -87,3 +87,17 @@ When you scaffold the app, generate it in a temporary folder and move the files 
 - The summary says what was not tested, especially on macOS or with a real input method.
 - Code, comments, commits and docs are in English.
 - Commit messages follow Conventional Commits, such as `feat: add scene list` or `fix: keep scene ID on split`.
+
+## Agent skills
+
+### Issue tracker
+
+Tickets are local markdown files under `.scratch/<feature-slug>/`, never GitHub Issues. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+The five default labels, recorded as a `Status:` line in each ticket. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: the glossary is section 4.1 of `docs/SPEC.md`, and decisions are in section 10. See `docs/agents/domain.md`.
