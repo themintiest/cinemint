@@ -13,7 +13,7 @@ mod tests {
     // writer's settings and snapshots behind.
     #[test]
     fn identifier_does_not_change_by_accident() {
-        let context: tauri::Context<tauri::Wry> = tauri::generate_context!();
+        let context: tauri::Context<tauri::Wry> = tauri::generate_context!(test = true);
 
         assert_eq!(
             context.config().identifier,
