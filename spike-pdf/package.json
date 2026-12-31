@@ -1,0 +1,20 @@
+{
+  "name": "cinemint-spike-pdf",
+  "private": true,
+  "description": "Throwaway code for spike B. Never merged.",
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "scripts": {
+    "typst": "node tools/get-typst.ts",
+    "pdf": "node src/main.ts",
+    "check": "tsc && node --test"
+  },
+  "dependencies": {
+    "fontkit": "^3.1.1"
+  },
+  "devDependencies": {
+    "@types/fontkit": "^2.0.9",
+    "@types/node": "^26.6.12",
+    "typescript": "~6.0.3"
+  }
+}

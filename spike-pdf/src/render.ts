@@ -1,0 +1,92 @@
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { fontFamily, fontFolder } from "./font.ts";
+import { pageNumberTopUnits, type PageGeometry } from "./page-geometry.ts";
+import type { Page } from "./paginate.ts";
+import { toPoints } from "./units.ts";
+import type { PlacedText, Span } from "./wrap.ts";
+
+const root = join(import.meta.dirname, "..");
+const typst = join(root, ".typst", "typst.exe");
+
+/** Everything `page.typ` needs. Typst only draws it; lengths are in points. */
+interface Drawing {
+  fontFamily: string;
+  fontSizePt: number;
+  widthPt: number;
+  heightPt: number;
+  pages: {
+    xPt: number;
+    baselinePt: number;
+    widthPt: number;
+    spans: Span[];
+  }[][];
+}
+
+function toDrawing(pages: Page[], page: PageGeometry): Drawing {
+  const draw = (
+    text: PlacedText,
+    topUnits: number,
+  ): Drawing["pages"][number][number] => ({
+    xPt: toPoints(text.xUnits),
+    baselinePt: toPoints(
+      topUnits + text.row * page.lineHeightUnits + page.baselineInLineUnits,
+    ),
+    // A third of a character more than the count, so Typst never wraps by itself.
+    widthPt: toPoints((text.characterCount + 1 / 3) * page.characterWidthUnits),
+    spans: text.spans,
+  });
+  return {
+    fontFamily,
+    fontSizePt: toPoints(page.lineHeightUnits),
+    widthPt: toPoints(page.widthUnits),
+    heightPt: toPoints(page.heightUnits),
+    pages: pages.map(({ number, showNumber, lines, marginTexts }) => {
+      const texts = [...lines, ...marginTexts].map((text) =>
+        draw(text, page.topMarginUnits),
+      );
+      if (!showNumber) return texts;
+      const label = `${number}.`;
+      const pageNumber: PlacedText = {
+        row: 0,
+        xUnits: page.rightEdgeUnits - label.length * page.characterWidthUnits,
+        characterCount: label.length,
+        spans: [{ text: label, marks: [] }],
+      };
+      return [draw(pageNumber, pageNumberTopUnits), ...texts];
+    }),
+  };
+}
+
+export function renderPdf(pages: Page[], page: PageGeometry): string {
+  if (!existsSync(typst))
+    throw new Error("Typst is missing. Run `pnpm typst` first.");
+  mkdirSync(join(root, "out"), { recursive: true });
+  writeFileSync(
+    join(root, "out", "sample.json"),
+    JSON.stringify(toDrawing(pages, page)),
+  );
+  const pdf = join(root, "out", "sample.pdf");
+  execFileSync(
+    typst,
+    [
+      ...[
+        "compile",
+        "--root",
+        root,
+        "--font-path",
+        fontFolder,
+        "--ignore-system-fonts",
+      ],
+      ...[
+        "--input",
+        "drawing=/out/sample.json",
+        join(root, "src", "page.typ"),
+        pdf,
+      ],
+    ],
+    { stdio: "inherit" },
+  );
+  return pdf;
+}
