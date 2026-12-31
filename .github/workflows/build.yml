@@ -6,7 +6,7 @@ on:
   pull_request:
     paths:
       - .github/workflows/build.yml
-      - src-tauri/tauri.conf.json
+      - src-tauri/**
 
 permissions:
   contents: read
