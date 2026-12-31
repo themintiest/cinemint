@@ -1,0 +1,20 @@
+[package]
+name = "cinemint"
+version = "0.1.0"
+description = "Desktop app for writing screenplays, built to work well with Vietnamese"
+license = "GPL-3.0-or-later"
+repository = "https://github.com/themintiest/cinemint"
+edition = "2024"
+publish = false
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+
+[profile.release]
+codegen-units = 1
+lto = true
+panic = "abort"
+strip = true
