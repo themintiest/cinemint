@@ -14,11 +14,12 @@
     "dev": "vite",
     "build": "vite build",
     "format": "prettier --write . && cargo fmt --manifest-path src-tauri/Cargo.toml",
-    "check": "pnpm check:types && pnpm check:lint && pnpm check:format && pnpm check:deps && pnpm test && pnpm check:rust",
+    "check": "pnpm check:types && pnpm check:lint && pnpm check:format && pnpm check:deps && pnpm check:licenses && pnpm test && pnpm check:rust",
     "check:types": "tsc -p tsconfig.json && tsc -p tsconfig.node.json",
     "check:lint": "eslint --max-warnings 0 .",
     "check:format": "prettier --check . && cargo fmt --manifest-path src-tauri/Cargo.toml --check",
     "check:deps": "depcruise --config .dependency-cruiser.js src",
+    "check:licenses": "node scripts/check-npm-licenses.js && cargo deny --manifest-path src-tauri/Cargo.toml --locked check licenses",
     "check:rust": "cargo clippy --manifest-path src-tauri/Cargo.toml --locked --all-targets -- -D warnings && cargo test --manifest-path src-tauri/Cargo.toml --locked",
     "test": "vitest run"
   },

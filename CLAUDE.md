@@ -85,13 +85,14 @@ These four matter in every task:
 | `pnpm check:lint` | ESLint, including import order |
 | `pnpm check:format` | Prettier and `cargo fmt`; Markdown is formatted by hand |
 | `pnpm check:deps` | Dependency rules 1 to 3 of spec section 7.3, in `.dependency-cruiser.js` |
+| `pnpm check:licenses` | Licenses of all npm packages, in `scripts/check-npm-licenses.js`, and Rust crates, in `src-tauri/deny.toml` |
 | `pnpm test` | Vitest |
 | `pnpm check:rust` | Clippy and `cargo test` |
 | `pnpm format` | Fixes formatting; `pnpm check:lint --fix` fixes import order |
 | `pnpm app:dev` | Starts the app in development |
 | `pnpm app:build` | Builds the app and its installer |
 
-GitHub Actions, once it exists, calls `pnpm check` and defines no checks of its own. Add a new check to `pnpm check`, and list it here. Translation and color checks do not exist yet.
+GitHub Actions calls `pnpm check` on Windows and macOS for each pull request, and defines no checks of its own. `.github/workflows/build.yml` builds the installers only when started by hand, on any branch, and for a pull request that changes that workflow or anything in `src-tauri/`, including its dependencies. A merge builds nothing. Section 8.1 of the spec says when to build by hand. Report an installer that nobody has opened on a real Mac as "built, not tested on macOS". Add a new check to `pnpm check`, and list it here. Translation and color checks do not exist yet.
 
 TypeScript stays on 6.0 until `typescript-eslint` supports 7.
 
