@@ -36,7 +36,12 @@ export function SettingsDialog({
       open={isOpen}
     >
       <Dialog.Portal>
-        <Dialog.Backdrop className="fixed inset-0 z-50 bg-overlay" />
+        <Dialog.Backdrop
+          className="fixed inset-0 z-50 bg-overlay"
+          // A right-click does not close the dialog, and must not take the focus
+          // out of it: the keys would change the page behind it.
+          onMouseDown={(event) => event.preventDefault()}
+        />
         <Dialog.Popup
           className="fixed top-1/2 left-1/2 z-50 max-h-[calc(100vh-2rem)] w-112 max-w-[calc(100vw-2rem)] -translate-1/2 overflow-y-auto rounded-lg bg-card p-6 shadow-page outline-none"
           finalFocus={() => {

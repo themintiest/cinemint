@@ -44,6 +44,9 @@ export function App({ setWindowTitle, settings }: AppProps) {
   const focusBeforeSettings = useRef<Element | null>(null);
   const openSettings = useCallback(() => {
     focusBeforeSettings.current = document.activeElement;
+    // WebKit sends keys to the selection even when the focus is elsewhere. The
+    // editor puts it back when it gets the focus.
+    document.getSelection()?.removeAllRanges();
     setIsSettingsOpen(true);
   }, []);
   const restoreFocus = () => {
