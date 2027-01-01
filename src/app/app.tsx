@@ -7,6 +7,7 @@ import {
   ElementTypeMenu,
   MissingFontNotice,
   ScreenplayPage,
+  UndoRedoButtons,
   useFontIsMissing,
   useScreenplayEditor,
 } from "../features/writing";
@@ -31,8 +32,17 @@ export function App({ setWindowTitle }: AppProps) {
 
   return (
     <div className="flex h-screen flex-col">
-      <header className="flex h-[53px] shrink-0 items-center justify-center bg-chrome">
-        {editor && <ElementTypeMenu editor={editor} />}
+      <header className="grid h-[53px] shrink-0 grid-cols-[1fr_auto_1fr] items-center bg-chrome px-3">
+        {editor && (
+          <>
+            <div className="col-start-2">
+              <ElementTypeMenu editor={editor} />
+            </div>
+            <div className="justify-self-end">
+              <UndoRedoButtons editor={editor} />
+            </div>
+          </>
+        )}
       </header>
       {fontIsMissing && (
         <MissingFontNotice

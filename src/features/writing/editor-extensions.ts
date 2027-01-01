@@ -13,6 +13,8 @@ import type { Mark as MarkName } from "../../core/screenplay";
 import { ELEMENT_NODE } from "./elements-in-document";
 import { pressEnter, pressShiftEnter, pressTab } from "./enter-and-tab";
 import { inlinePastedStyles } from "./inline-pasted-styles";
+import { ownStep } from "./own-step";
+import { undoRedo } from "./undo-redo";
 import { uniqueElementIds } from "./unique-element-ids";
 
 const Document = Node.create({
@@ -72,12 +74,17 @@ export const selectAllText: Command = ({ doc, tr }, dispatch) => {
   return true;
 };
 
+/** The keys of ProseMirror, such as Backspace with text selected. */
+const baseKeys = Object.fromEntries(
+  Object.entries(baseKeymap).map(([key, command]) => [key, ownStep(command)]),
+);
+
 const Editing = Extension.create({
   name: "editing",
   addProseMirrorPlugins: () => [
     uniqueElementIds(),
     keymap({
-      ...baseKeymap,
+      ...baseKeys,
       Enter: pressEnter,
       "Shift-Enter": pressShiftEnter,
       Tab: pressTab,
@@ -87,10 +94,9 @@ const Editing = Extension.create({
       props: {
         transformPastedHTML: inlinePastedStyles,
         handleDOMEvents: {
-          // The webview has its own formatting, such as Ctrl+U, and its own
-          // undo, which knows nothing about types.
+          // The webview has its own formatting, such as Ctrl+U.
           beforeinput(_view, event) {
-            if (!/^(format|history)/.test(event.inputType)) return false;
+            if (!event.inputType.startsWith("format")) return false;
             event.preventDefault();
             return true;
           },
@@ -101,6 +107,7 @@ const Editing = Extension.create({
 });
 
 export const editorExtensions: Extensions = [
+  ...undoRedo,
   Document,
   Text,
   Element,

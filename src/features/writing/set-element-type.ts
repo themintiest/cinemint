@@ -3,10 +3,11 @@ import type { Command, Transaction } from "@tiptap/pm/state";
 import { ELEMENT_STYLES, type ElementType } from "../../core/element-types";
 import { findEnclosingParentheses } from "../../core/parentheses";
 import { type ElementNode, selectedElementNodes } from "./elements-in-document";
+import { ownStep } from "./own-step";
 
 /** Changes every selected element to one type. IDs and formatting stay. */
 export function setElementType(type: ElementType): Command {
-  return (state, dispatch, view) => {
+  return ownStep((state, dispatch, view) => {
     // Changing the line now could lose the letters an input method is composing.
     if (view?.composing) return false;
 
@@ -18,7 +19,7 @@ export function setElementType(type: ElementType): Command {
     if (!tr.docChanged) return false;
     dispatch?.(tr);
     return true;
-  };
+  });
 }
 
 /** Changes one element, at its position in the document of the transaction. */
