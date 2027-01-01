@@ -25,11 +25,17 @@ The page-break sample is in `src/break-situations.ts`. `checks/` does not use th
 
 `checks/check-text.ts` compares the text that PDFium (`@hyzyla/pdfium`, MIT) copies from each PDF with the screenplay, in NFC. pdf.js is the second reader. `checks/check-fonts.ts` compares the outline of each letter in the PDF with the font file. `checks/compare-pdfs.ts` compares the PDFs of the two fonts. `checks/wrong-text.test.ts` shows that all three fail on wrong PDFs, and that a font whose `fsType` forbids embedding stops the export; its changed copy of Cinemint Mono is in the temporary folder only.
 
-Four more things that PDFium copies differently, although the PDF is right and pdf.js finds the visible text in its place. `compareText` reports them as problems; the sample has none of them:
+PDFium copies four more things wrongly although the PDF is right, and spec 6.4 accepts them. Each is accepted only in exactly this form, and only if MuPDF (`mupdf`, AGPL-3.0-or-later, for the checks only) finds the right text in the same row. `checks/pdfium-limits.test.ts` exports a small PDF with an example of each, `out/pdfium-limits-<font>.pdf`. The 100-page sample has none of them.
 
-- A hyphen right after a word at the end of a line becomes U+FFFE, and the next line is joined to it. An invisible space after it does not help.
+- A hyphen right after a letter at the end of a line becomes U+FFFE, and the next line is joined to it, if that line starts with a letter or digit. So interrupted speech such as `Không phải-` is joined to the next name. With `--`, before a Parenthetical, or at the end of a page, nothing is lost.
 - Several spaces in a row become one.
-- Where all lines of a page are short, a right scene number of one digit gets a line of its own.
+- Where the text of a page covers little of its width, a right scene number of one digit gets a line of its own.
 - In Courier New, a non-breaking space can become a normal one. The font has one glyph for both, and PDFium does not use the `ActualText` with which the PDF tells them apart.
+
+Known limits of the checks. They can reject a correct PDF, but never hide a wrong one:
+
+- A repeated line that PDFium leaves out is reported if it has a non-breaking space, another invisible character, or spaces at its start.
+- `comparePdfs` reports a line with about nine or more spaces at its start, because the two fonts draw a space 0.0005 em differently.
+- A line with two of the differences above at once is reported.
 
 The exports and the print samples use Courier New from the Windows fonts folder. It is never copied or committed, and neither are the PDFs, which embed it. FreeMono is GPL-3.0-or-later with an exception for embedding, and Cousine is OFL-1.1.

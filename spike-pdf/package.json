@@ -21,6 +21,7 @@
     "@hyzyla/pdfium": "^3.0.1",
     "@types/fontkit": "^2.0.9",
     "@types/node": "^26.6.12",
+    "mupdf": "^1.28.6",
     "pdfjs-dist": "^6.5.438",
     "typescript": "~6.0.3"
   }

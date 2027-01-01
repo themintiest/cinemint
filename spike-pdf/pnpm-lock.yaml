@@ -21,6 +21,9 @@ importers:
       '@types/node':
         specifier: ^26.6.12
         version: 26.6.12
+      mupdf:
+        specifier: ^1.28.6
+        version: 1.28.6
       pdfjs-dist:
         specifier: ^6.5.438
         version: 6.5.438
@@ -127,6 +130,9 @@ packages:
   fontkit@3.1.1:
     resolution: {integrity: sha512-ztxqBijRfmdAWqz2hNaPxQizUei5PiSBX/wuE9zbBpreOmyUMIyemE74PVjO7uxK5Dly4kTIpddC2fqIwqt+OA==}
 
+  mupdf@1.28.6:
+    resolution: {integrity: sha512-LsNqk3a9TNJGjJKWVOUK1YMlWJNxFh8bIf+SSxGI+A+WXDlkwc4R2PW/n1qINb4YpqZfOazjPdRqw95WpmCrfw==}
+
   pdfjs-dist@6.5.438:
     resolution: {integrity: sha512-vg8Pw1x+AFKy4AMDvhuWl5cOYV8d698UoEANoFFhc79hqXDnZQqnOXoxw3HG907WHOg1JYOvLhP756boddFxpA==}
     engines: {node: '>=22.13.0 || >=24'}
@@ -223,6 +229,8 @@ snapshots:
       restructure: 3.0.2
       unicode-properties: 2.0.2
       unicode-trie: 3.0.0
+
+  mupdf@1.28.6: {}
 
   pdfjs-dist@6.5.438:
     optionalDependencies:

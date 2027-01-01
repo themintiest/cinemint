@@ -18,7 +18,7 @@ import {
   type SourceElement,
 } from "./check-pages.ts";
 import { checkFonts } from "./check-fonts.ts";
-import { compareText, readWithPdfium } from "./check-text.ts";
+import { compareText, readWithMupdf, readWithPdfium } from "./check-text.ts";
 import { comparePdfs } from "./compare-pdfs.ts";
 import { readPdf, type PdfPage } from "./read-pdf.ts";
 
@@ -100,6 +100,8 @@ async function checkBoth(paper: string, size: number): Promise<Result> {
       report.expected,
       await readWithPdfium(path),
       report.found,
+      readWithMupdf(path, size),
+      family,
     );
     const fonts = await checkFonts(path, files);
     if (fonts.letters.size !== files.length)
@@ -108,7 +110,8 @@ async function checkBoth(paper: string, size: number): Promise<Result> {
     const lineCount = report.expected.flat().length;
     output.push(
       `${name}: ${report.pageCount} pages, ${lineCount} lines, ` +
-        `${text.leftOut.length} repeated lines left out by PDFium`,
+        `${text.leftOut.length} repeated lines left out by PDFium, ` +
+        `${text.accepted.length} other accepted differences`,
       `  letters checked: ${[...fonts.letters].map((entry) => entry.join(" ")).join(", ")}`,
     );
     fail(

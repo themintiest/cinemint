@@ -28,7 +28,12 @@ import { renderPdf, toLayout } from "../src/render.ts";
 import type { ElementType, ScreenplayElement } from "../src/screenplay.ts";
 import { checkFonts } from "./check-fonts.ts";
 import { checkPages } from "./check-pages.ts";
-import { compareText, readWithPdfium, type TextReport } from "./check-text.ts";
+import {
+  compareText,
+  readWithMupdf,
+  readWithPdfium,
+  type TextReport,
+} from "./check-text.ts";
 import { comparePdfs } from "./compare-pdfs.ts";
 import { readPdf } from "./read-pdf.ts";
 
@@ -94,7 +99,13 @@ for (const fontFiles of [courierNew, cinemintMono]) {
       12,
       family,
     );
-    return compareText(expected, await readWithPdfium(pdf), found);
+    return compareText(
+      expected,
+      await readWithPdfium(pdf),
+      found,
+      readWithMupdf(pdf, 12),
+      family,
+    );
   };
 
   test(`${family}: correct text passes, also a repeated line`, async () => {
@@ -125,91 +136,14 @@ for (const fontFiles of [courierNew, cinemintMono]) {
     });
 }
 
-// What PDFium copies wrongly although the PDF is right, as pdf.js confirms. Only the owner
-// can accept these, so the comparison has to report them. The sample has none of them.
-const wrongInPdfium: [string, ScreenplayElement["type"], string, string[]][] = [
-  [
-    "a hyphen after a word at the end of a line, with the line break",
-    "action",
-    "Cánh cửa gỗ khép lại sau lưng người đàn bà.\nKhông phải-\nMưa.",
-    ["Cánh cửa gỗ khép lại sau lưng người đàn bà.", "Không phải\ufffeMưa."],
-  ],
-  [
-    "the second of two spaces",
-    "action",
-    "Mưa.  Gió.",
-    ["Mưa. Gió."],
-  ],
-  [
-    "the place of a scene number of one digit where all lines are short",
-    "sceneHeading",
-    "Int. Nhà\nSân",
-    ["1 INT. NHÀ", "1", "SÂN"],
-  ],
-];
-for (const fontFiles of [courierNew, cinemintMono])
-  for (const [what, type, text, copied] of wrongInPdfium)
-    test(`${fontFiles.family}: PDFium loses ${what}`, async () => {
-      const element = { id: "0", type, content: [{ text }] };
-      const { pdf } = exportPdf([element], fontFiles, "A4", 12, name);
-      const { problems, expected, found } = checkPages(
-        [element],
-        await readPdf(pdf),
-        toLayout(
-          paginate(
-            toBlocks([element], pageGeometry("A4", 12, 0.6)),
-            pageGeometry("A4", 12, 0.6).linesPerPage,
-          ),
-        ),
-        "A4",
-        12,
-        fontFiles.family,
-      );
-      assert.deepEqual(problems, []);
-      const pages = await readWithPdfium(pdf);
-      assert.deepEqual(pages, [copied.join("\r\n")]);
-      assert.equal(compareText(expected, pages, found).problems.length, 1);
-    });
-
-// Courier New has one glyph for both. Typst then marks the non-breaking space with
-// ActualText, so the PDF is right, but PDFium copies a normal space.
-test("PDFium can lose a non-breaking space in Courier New", async () => {
-  const a4 = pageGeometry("A4", 12, 0.6);
-  for (const [text, inCourierNew] of [
-    ["Mưa rơi. Bà\u00a0Hường.", "Mưa rơi. Bà Hường."],
-    // Nothing is lost where it is the first of the two in the PDF.
-    ["Bà\u00a0Hường. Mưa rơi.", "Bà\u00a0Hường. Mưa rơi."],
-  ] as const)
-    for (const fontFiles of [courierNew, cinemintMono]) {
-      const element: ScreenplayElement = {
-        id: "0",
-        type: "action",
-        content: [{ text }],
-      };
-      const { pdf } = exportPdf([element], fontFiles, "A4", 12, name);
-      const copied = await readWithPdfium(pdf);
-      const isCourierNew = fontFiles === courierNew;
-      assert.deepEqual(copied, [isCourierNew ? inCourierNew : text]);
-      const { expected, found } = checkPages(
-        [element],
-        await readPdf(pdf),
-        toLayout(paginate(toBlocks([element], a4), a4.linesPerPage)),
-        "A4",
-        12,
-        fontFiles.family,
-      );
-      const { problems } = compareText(expected, copied, found);
-      assert.equal(problems.length, copied[0] === text ? 0 : 1);
-    }
-});
-
 test("only a line that repeats the one above may be missing", () => {
   const row = (line: number, text: string) => ({ row: line, x: 108, text });
   const lines = [row(0, "Gió."), row(1, "Gió."), row(2, "Mưa.")];
   const leftOut = ["Gió.\r\nMưa."];
-  assert.deepEqual(compareText([lines], leftOut, [lines]), {
+  assert.deepEqual(compareText([lines], leftOut, [lines], [], "Cinemint Mono"), {
     problems: [],
     leftOut: ['page 1, line 2: "Gió."'],
+    accepted: [],
   });
   const fails = (
     expected: typeof lines,
@@ -217,7 +151,8 @@ test("only a line that repeats the one above may be missing", () => {
     secondReader = expected,
   ): void =>
     assert.equal(
-      compareText([expected], pdfium, [secondReader]).problems.length,
+      compareText([expected], pdfium, [secondReader], [], "Cinemint Mono")
+        .problems.length,
       1,
     );
   // The second reader does not find it either.
