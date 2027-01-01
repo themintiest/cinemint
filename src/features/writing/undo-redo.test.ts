@@ -29,6 +29,10 @@ import {
   undo,
   undoRedoKeys,
 } from "./undo-redo";
+import { KEYBOARD_PLATFORM } from "./window-keys";
+
+// The editor takes the keys of the system that runs the tests.
+const TRANSITION_KEY = KEYBOARD_PLATFORM === "macos" ? "Cmd-t" : "Ctrl-t";
 
 const { schema, extensionManager } = new Editor({
   element: null,
@@ -113,6 +117,7 @@ class Writer {
     const event = {
       key,
       ctrlKey: modifiers.includes("Ctrl"),
+      metaKey: modifiers.includes("Cmd"),
       shiftKey: modifiers.includes("Shift"),
     } as KeyboardEvent;
     return this.state.plugins.some((plugin) =>
@@ -303,6 +308,7 @@ describe("a command is a step of its own between quick typing", () => {
     ["Enter", (writer) => writer.press("Enter")],
     ["Tab", (writer) => writer.press("Tab")],
     ["Shift+Enter", (writer) => writer.press("Shift-Enter")],
+    ["a type shortcut", (writer) => writer.press(TRANSITION_KEY)],
     ["a type change", (writer) => writer.run(setElementType("dialogue"))],
   ];
 

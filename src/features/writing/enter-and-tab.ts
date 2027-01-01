@@ -4,6 +4,7 @@ import {
   type Transaction,
 } from "@tiptap/pm/state";
 
+import type { ElementType } from "../../core/element-types";
 import { KEY_RULES, typeAfterEnterOnEmpty } from "../../core/enter-and-tab";
 import { newId } from "../../core/new-id";
 import { splitElement } from "../../core/split-element";
@@ -78,27 +79,31 @@ function deleteBetweenLines(tr: Transaction): boolean {
  * Changes the type of an empty line, and adds a new one after a line with text.
  * With several lines selected, that is the last of them; nothing is deleted.
  */
-export const pressTab: Command = ownStep((state, dispatch, view) => {
-  if (view?.composing) return false;
+export function startLine(typeAfter: (type: ElementType) => ElementType) {
+  return ownStep((state, dispatch, view) => {
+    if (view?.composing) return false;
 
-  const line = selectedElementNodes(state.selection).at(-1);
-  if (!line) return false;
+    const line = selectedElementNodes(state.selection).at(-1);
+    if (!line) return false;
 
-  const tr = state.tr;
-  const { node, position } = line;
-  const type = KEY_RULES[elementValues(node).type].tab;
-  let target = position;
-  if (node.content.size === 0) {
-    changeElementType(tr, line, type);
-  } else {
-    target += node.nodeSize;
-    const attributes = toEditorAttributes({ id: newId(), type });
-    tr.insert(target, node.type.create(attributes));
-  }
-  tr.setSelection(TextSelection.create(tr.doc, target + 1));
-  dispatch?.(tr.scrollIntoView());
-  return true;
-});
+    const tr = state.tr;
+    const { node, position } = line;
+    const type = typeAfter(elementValues(node).type);
+    let target = position;
+    if (node.content.size === 0) {
+      changeElementType(tr, line, type);
+    } else {
+      target += node.nodeSize;
+      const attributes = toEditorAttributes({ id: newId(), type });
+      tr.insert(target, node.type.create(attributes));
+    }
+    tr.setSelection(TextSelection.create(tr.doc, target + 1));
+    dispatch?.(tr.scrollIntoView());
+    return true;
+  });
+}
+
+export const pressTab = startLine((type) => KEY_RULES[type].tab);
 
 /**
  * Adds a line break inside the element, in the types that allow one. It can
