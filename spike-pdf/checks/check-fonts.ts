@@ -66,11 +66,16 @@ export async function checkFonts(
     fontExtraProperties: true,
   });
   const pdf = await task.promise;
-  const opened = new Map<string, { name: string; font: fontkit.Font }>();
+  interface OpenedFont {
+    id: string;
+    name: string;
+    font: fontkit.Font;
+  }
+  const opened = new Map<string, OpenedFont>();
   for (let number = 1; number <= pdf.numPages; number += 1) {
     const page = await pdf.getPage(number);
     const { fnArray, argsArray } = await page.getOperatorList();
-    let current: { name: string; font: fontkit.Font } | undefined;
+    let current: OpenedFont | undefined;
     for (const [index, operator] of fnArray.entries()) {
       const args = argsArray[index] as unknown[];
       if (operator === OPS.setFont) {
@@ -78,6 +83,7 @@ export async function checkFonts(
         if (!opened.has(id)) {
           const { name, data } = page.commonObjs.get(id) as PdfFont;
           opened.set(id, {
+            id,
             name: name.replace(/^[A-Z]{6}\+/, ""),
             font: fontkit.create(Buffer.from(data)) as fontkit.Font,
           });
@@ -85,7 +91,7 @@ export async function checkFonts(
         current = opened.get(id);
       }
       if (operator !== OPS.showText || !current) continue;
-      const { name, font } = current;
+      const { id, name, font } = current;
       const done = checked.get(name) ?? new Set();
       checked.set(name, done);
       const source = sources.get(name);
@@ -95,8 +101,10 @@ export async function checkFonts(
       }
       for (const glyph of args[0] as (PdfGlyph | number)[]) {
         if (typeof glyph === "number" || glyph.unicode === " ") continue;
-        if (done.has(glyph.unicode)) continue;
-        done.add(glyph.unicode);
+        // By the glyph too: two different glyphs can claim to be the same letter.
+        const key = `${id} ${glyph.fontChar} ${glyph.unicode}`;
+        if (done.has(key)) continue;
+        done.add(key);
         const outline = (from: fontkit.Font, character: string): string => {
           const codePoint = character.codePointAt(0) ?? 0;
           return from.hasGlyphForCodePoint(codePoint)

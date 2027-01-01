@@ -6,6 +6,7 @@ import {
   existsSync,
   mkdtempSync,
   readFileSync,
+  renameSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -123,6 +124,20 @@ for (const fontFiles of [courierNew, cinemintMono]) {
       assert.notDeepEqual((await textOf(changeLines(change))).problems, []);
     });
 }
+
+// Not missing text, but a difference from the page. It is reported, not accepted.
+test("PDFium moves a scene number of one digit if all lines of the page are short", async () => {
+  const short: ScreenplayElement[] = [
+    { id: "0", type: "sceneHeading", content: [{ text: "Int. Nhà" }] },
+    { id: "1", type: "action", content: [{ text: "Mưa.\nGió." }] },
+  ];
+  for (const fontFiles of [courierNew, cinemintMono]) {
+    const { pdf } = exportPdf(short, fontFiles, "A4", 12, name);
+    assert.deepEqual(await readWithPdfium(pdf), [
+      "1 INT. NHÀ\r\n1\r\nMưa.\r\nGió.",
+    ]);
+  }
+});
 
 test("only a line that repeats the one above may be missing", () => {
   const row = (line: number, text: string) => ({ row: line, x: 108, text });
@@ -243,6 +258,12 @@ test("a font that forbids embedding stops the export", () => {
     assert.throws(run, reason);
     assert.ok(!existsSync(join(out, `${name}.pdf`)));
   }
+  // A second file of the family that the export did not check.
+  renameSync(path, join(temporary, "Second.ttf"));
+  writeFileSync(path, original);
+  assert.throws(run, /other files of Cinemint Mono.*second\.ttf/);
+  assert.ok(!existsSync(join(out, `${name}.pdf`)));
+  rmSync(join(temporary, "Second.ttf"));
   // Printing and editing are allowed here.
   for (const fsType of [0x0004, 0x0008]) {
     forbid(fsType);

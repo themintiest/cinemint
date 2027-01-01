@@ -1,14 +1,13 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { MonospaceFont } from "./font.ts";
+import { typst, type MonospaceFont } from "./font.ts";
 import { pageNumberTopUnits, type PageGeometry } from "./page-geometry.ts";
 import type { Page } from "./paginate.ts";
 import { toPoints } from "./units.ts";
 import type { PlacedText, Span } from "./wrap.ts";
 
 const root = join(import.meta.dirname, "..");
-const typst = join(root, ".typst", "typst.exe");
 
 /** Everything `page.typ` needs. Typst only draws it; lengths are in points. */
 interface Drawing {
@@ -81,8 +80,6 @@ export function renderPdf(
   font: MonospaceFont,
   name: string,
 ): string {
-  if (!existsSync(typst))
-    throw new Error("Typst is missing. Run `pnpm typst` first.");
   mkdirSync(join(root, "out"), { recursive: true });
   writeFileSync(
     join(root, "out", `${name}.json`),

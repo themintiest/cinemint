@@ -1,7 +1,10 @@
+import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import * as fontkit from "fontkit";
 import type { Page } from "./paginate.ts";
+
+export const typst = join(import.meta.dirname, "..", ".typst", "typst.exe");
 
 /** Four files of one family, on this computer. */
 export interface FontFiles {
@@ -47,6 +50,36 @@ export function openFont(
   return font;
 }
 
+/**
+ * Typst searches the whole folder by family name. A second file of the same family could
+ * be embedded without a check, so the files it finds must be the checked ones.
+ */
+function checkFilesForTypst({ family, folder, files }: FontFiles): void {
+  if (!existsSync(typst))
+    throw new Error("Typst is missing. Run `pnpm typst` first.");
+  const { stdout } = spawnSync(
+    typst,
+    [
+      ...["fonts", "--variants", "--ignore-system-fonts"],
+      ...["--ignore-embedded-fonts", "--font-path", folder],
+    ],
+    { encoding: "utf8" },
+  );
+  // The family is on a line of its own, its files follow, and a blank line ends it.
+  const part = `\n${stdout.replaceAll("\r", "")}`
+    .split(`\n${family}\n`)[1]
+    ?.split("\n\n")[0];
+  const found = Array.from(
+    (part ?? "").matchAll(/^ *[├└] (.+)$/gm),
+    ([, path = ""]) => basename(path).toLowerCase(),
+  );
+  const checked = files.map((file) => file.toLowerCase());
+  if (found.sort().join() !== checked.sort().join())
+    throw new Error(
+      `Typst finds other files of ${family} than the checked ones: ${found.join(", ")}`,
+    );
+}
+
 /** A font that may be embedded. Only `readFont` makes one, so drawing needs the check. */
 export interface MonospaceFont {
   family: string;
@@ -58,6 +91,7 @@ export interface MonospaceFont {
 
 export function readFont(fontFiles: FontFiles): MonospaceFont {
   const styles = fontFiles.files.map((file) => openFont(fontFiles, file));
+  checkFilesForTypst(fontFiles);
   const widths = new Set(
     styles.map(
       (font) => font.glyphForCodePoint(0x6e).advanceWidth / font.unitsPerEm,

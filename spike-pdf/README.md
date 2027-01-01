@@ -25,4 +25,6 @@ The page-break sample is in `src/break-situations.ts`. `checks/` does not use th
 
 `checks/check-text.ts` compares the text that PDFium (`@hyzyla/pdfium`, MIT) copies from each PDF with the screenplay, in NFC. pdf.js is the second reader. `checks/check-fonts.ts` compares the outline of each letter in the PDF with the font file. `checks/compare-pdfs.ts` compares the PDFs of the two fonts. `checks/wrong-text.test.ts` shows that all three fail on wrong PDFs, and that a font whose `fsType` forbids embedding stops the export; its changed copy of Cinemint Mono is in the temporary folder only.
 
+Known from PDFium: where all lines of a page are short, it puts the right scene number on a line of its own if it has one digit. No text is missing. `compareText` would report it, and the twelve exports do not have it.
+
 The exports and the print samples use Courier New from the Windows fonts folder. It is never copied or committed, and neither are the PDFs, which embed it. FreeMono is GPL-3.0-or-later with an exception for embedding, and Cousine is OFL-1.1.
