@@ -59,9 +59,26 @@ export interface Problem {
 export interface Report {
   problems: Problem[];
   pageCount: number;
+  /** What a reader has to find on each page, worked out from the screenplay. */
+  expected: ShownRow[][];
+  /** What pdf.js found on each page, without page numbers and scene numbers. */
+  found: ShownRow[][];
   /** How often a rule moved a page break, and which special situations were met. */
   met: Map<string, number>;
 }
+
+/** A row with text. The page number has row -1, and scene numbers are part of the text. */
+export interface ShownRow {
+  row: number;
+  x: number;
+  text: string;
+}
+
+/** The names of the fonts inside the PDF. */
+const fontNames: Record<string, RegExp> = {
+  "Courier New": /^[A-Z]{6}\+CourierNewPS(-(Bold|Italic|BoldItalic))?MT$/,
+  "Cinemint Mono": /^[A-Z]{6}\+CinemintMono-(Regular|Bold|Italic|BoldItalic)$/,
+};
 
 /** Characters per Action line and lines per page. Four rows are the table in the spec. */
 const table: Record<string, [characters: number, lines: number]> = {
@@ -136,10 +153,7 @@ interface SourceLine {
 }
 
 /** A row of text found in the PDF. */
-interface FoundRow {
-  row: number;
-  x: number;
-  text: string;
+interface FoundRow extends ShownRow {
   styles: string;
 }
 
@@ -155,6 +169,7 @@ export function checkPages(
   layout: LayoutLine[][],
   paper: string,
   size: number,
+  family = "Cinemint Mono",
 ): Report {
   const problems: Problem[] = [];
   const met = new Map<string, number>();
@@ -346,7 +361,7 @@ export function checkPages(
     const headers: string[] = [];
     const rows = new Map<number, typeof page.texts>();
     for (const text of page.texts) {
-      if (!near(text.fontSize, size) || !/CinemintMono/.test(text.fontName))
+      if (!near(text.fontSize, size) || !fontNames[family]?.test(text.fontName))
         report(
           "paper and fonts",
           pageIndex,
@@ -384,7 +399,7 @@ export function checkPages(
           x < 1.5 * inch - 1 || x > rightMargin + 1;
         for (const { x, text, fontName } of texts.filter(isMargin)) {
           numbers.push({ page: pageIndex, row, x, text });
-          if (!/Mono-Bold$/.test(fontName))
+          if (fontStyle(fontName) !== "bold")
             report("scene numbers", pageIndex, `${text} is not bold`);
         }
         const body = texts
@@ -400,7 +415,8 @@ export function checkPages(
           if (!near(column, Math.round(column), 0.1))
             report("element positions", pageIndex, `"${text}" is off the grid`);
           // Invisible characters, such as a soft hyphen, are drawn without any width.
-          const drawn = text.normalize("NFC").replace(/\p{Cf}/gu, "");
+          // The text is not put into NFC here: it has to come out of the PDF that way.
+          const drawn = text.replace(/\p{Cf}/gu, "");
           letters(drawn).forEach((letter, offset) => {
             const cell = Math.round(column) + offset;
             if ((cells[cell]?.text ?? " ").trim() !== "" && letter.trim() !== "")
@@ -512,6 +528,7 @@ export function checkPages(
 
   // ---- The PDF must show the text of these lines, and nothing else ----
 
+  const expected: ShownRow[][] = [];
   const places = new Map<SourceLine, { page: number; row: number }>();
   starts.forEach((start, page) => {
     const end = starts[page + 1]?.line ?? next;
@@ -522,6 +539,29 @@ export function checkPages(
       places.set(line, { page, row });
       if (line.text !== "") visible.push({ line, row });
     }
+
+    const needsMoreHere =
+      starts[page + 1] !== undefined && needsMore(start, end);
+    // A Scene Heading without text still shows its number on both sides.
+    const withNumbers = ({ text, sceneNumber }: SourceLine): string =>
+      [sceneNumber, text, sceneNumber]
+        .filter((part) => part !== undefined && part !== "")
+        .join(" ");
+    expected.push([
+      ...(page === 0 ? [] : [{ row: -1, x: NaN, text: `${page + 1}.` }]),
+      ...start.names.map((text, row) => ({ row, x: characterX, text })),
+      ...all
+        .slice(start.line, end)
+        .map((line, index) => ({
+          row: rowOf(start, start.line + index),
+          x: line.x,
+          text: withNumbers(line),
+        }))
+        .filter(({ text }) => text !== ""),
+      ...(needsMoreHere
+        ? [{ row: rowsUntil(start, end), x: characterX, text: "(MORE)" }]
+        : []),
+    ]);
 
     const shown = [...(found[page] ?? [])];
     const isMore =
@@ -539,8 +579,7 @@ export function checkPages(
     for (const { text, styles } of [...names, ...(more ? [more] : [])])
       if (/bold|italic/.test(styles))
         report("element style", page, `"${text}" is not regular`);
-    const hasNextPage = starts[page + 1] !== undefined;
-    if (hasNextPage && needsMore(start, end)) {
+    if (needsMoreHere) {
       if (!more) report("(MORE)", page, "missing");
       else if (more.row !== rowsUntil(start, end) || !near(more.x, characterX))
         report("(MORE)", page, `on line ${more.row + 1} at ${more.x} points`);
@@ -754,7 +793,7 @@ export function checkPages(
   }
   met.set("widest Action line", widestLine);
   met.set("lowest line used", lowestRow);
-  return { problems, pageCount: pdf.length, met };
+  return { problems, pageCount: pdf.length, expected, found, met };
 }
 
 /** The PDF must show these numbers, or the sample did not test the limits. */

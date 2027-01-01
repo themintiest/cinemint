@@ -12,8 +12,9 @@ pnpm pdf --scenes 122   # about 100 pages
 pnpm print-fonts    # downloads FreeMono and Cousine with their licenses into .fonts/
 pnpm print-samples  # out/print-samples.pdf, 6 pages for paper; see PRINTING.md
 pnpm check          # types and tests
-pnpm export         # the page-break sample: A4 and Letter at 11, 12 and 14pt, about 100 pages each
-pnpm check:pages    # reads those six PDFs back and checks every rule of spec 6.3
+pnpm export         # the page-break sample in Courier New and Cinemint Mono: A4 and Letter at 11, 12 and 14pt
+pnpm check:pages    # reads those twelve PDFs back: rules of spec 6.3, copied text, fonts, same pages in both
+pnpm check:limits   # lines of 25, 35 and 60 characters at 12pt, in the PDF and in Edge
 ```
 
 The sample is made up in `src/sample.ts` and is the same on every run. The font is Cinemint Mono from `assets/fonts/cinemint-mono/`, under the license in its `OFL.txt`.
@@ -22,4 +23,6 @@ The page-break sample is in `src/break-situations.ts`. `checks/` does not use th
 
 `checks/wrong-layouts.test.ts` lays out the same text correctly and wrongly, and shows that each rule is caught; only there is the layout code used. Special cases of the page-break rules are tested in `src/paginate.test.ts`.
 
-The print samples also use Courier New from the Windows fonts folder. It is never copied or committed. FreeMono is GPL-3.0-or-later with an exception for embedding, and Cousine is OFL-1.1.
+`checks/check-text.ts` compares the text that PDFium (`@hyzyla/pdfium`, MIT) copies from each PDF with the screenplay, in NFC. pdf.js is the second reader. `checks/check-fonts.ts` compares the outline of each letter in the PDF with the font file. `checks/compare-pdfs.ts` compares the PDFs of the two fonts. `checks/wrong-text.test.ts` shows that all three fail on wrong PDFs, and that a font whose `fsType` forbids embedding stops the export; its changed copy of Cinemint Mono is in the temporary folder only.
+
+The exports and the print samples use Courier New from the Windows fonts folder. It is never copied or committed, and neither are the PDFs, which embed it. FreeMono is GPL-3.0-or-later with an exception for embedding, and Cousine is OFL-1.1.

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
 import { after, test } from "node:test";
 import { toBlocks, type Block } from "../src/blocks.ts";
-import { readFont } from "../src/font.ts";
+import { cinemintMono, readFont } from "../src/font.ts";
 import { pageGeometry, type PageGeometry } from "../src/page-geometry.ts";
 import {
   findPageRanges,
@@ -33,7 +33,8 @@ const toElements = (drafts: Draft[]): ScreenplayElement[] =>
     ...(manual ? { pageBreakBefore: true } : {}),
   }));
 
-const a4 = pageGeometry("A4", 12, readFont().characterWidthEm);
+const font = readFont(cinemintMono);
+const a4 = pageGeometry("A4", 12, font.characterWidthEm);
 const capacity = a4.linesPerPage;
 const characterUnits = a4.characterWidthUnits;
 
@@ -47,7 +48,7 @@ async function check(
   geometry = a4,
   layoutPages = pages,
 ): Promise<Report> {
-  const pdf = renderPdf(pages, geometry, pdfName);
+  const pdf = renderPdf(pages, geometry, font, pdfName);
   files.push(
     ...["pdf", "json", "layout.json"].map((end) => pdf.replace(/pdf$/, end)),
   );
@@ -759,7 +760,7 @@ const styles: [string, string[], (text: string) => Mark[]][] = [
 test("element style: bold and italic inside a line", async () => {
   const pages = paginate(toBlocks(styled, a4), capacity);
   const run = async (wrong: Page[]): Promise<Rule[]> => {
-    const pdf = renderPdf(wrong, a4, pdfName);
+    const pdf = renderPdf(wrong, a4, font, pdfName);
     return problemsOf(
       checkPages(styled, await readPdf(pdf), toLayout(wrong), "A4", 12),
     );

@@ -7,6 +7,7 @@
   "scripts": {
     "export": "node src/export-all.ts",
     "check:pages": "node checks/check-all.ts",
+    "check:limits": "node checks/check-limits.ts",
     "typst": "node tools/get-typst.ts",
     "pdf": "node src/main.ts",
     "print-fonts": "node tools/get-print-fonts.ts",
@@ -17,6 +18,7 @@
     "fontkit": "^3.1.1"
   },
   "devDependencies": {
+    "@hyzyla/pdfium": "^3.0.1",
     "@types/fontkit": "^2.0.9",
     "@types/node": "^26.6.12",
     "pdfjs-dist": "^6.5.438",

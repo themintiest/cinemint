@@ -24,8 +24,7 @@ const samples: { family: string; sample: Page }[] = [
 ];
 
 const drawings = samples.map(({ family, sample }) => ({
-  ...toDrawing([sample], page),
-  fontFamily: family,
+  ...toDrawing([sample], page, family),
 }));
 
 for (const font of printFonts) {

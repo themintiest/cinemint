@@ -216,7 +216,7 @@ test("later lines of a Parenthetical start under its text and hold 24", () => {
 
 test("the period of the page number ends at the right margin, half an inch down", () => {
   const pages = paginate(toBlocks(sampleScreenplay(20), a4), a4.linesPerPage);
-  const drawing = toDrawing(pages, a4);
+  const drawing = toDrawing(pages, a4, "Cinemint Mono");
   for (const index of [1, 9]) {
     const number = drawing.pages[index]?.[0];
     assert.ok(number);

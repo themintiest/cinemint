@@ -1,7 +1,7 @@
-import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { fontFamily, fontFolder } from "./font.ts";
+import type { MonospaceFont } from "./font.ts";
 import { pageNumberTopUnits, type PageGeometry } from "./page-geometry.ts";
 import type { Page } from "./paginate.ts";
 import { toPoints } from "./units.ts";
@@ -24,7 +24,11 @@ interface Drawing {
   }[][];
 }
 
-export function toDrawing(pages: Page[], page: PageGeometry): Drawing {
+export function toDrawing(
+  pages: Page[],
+  page: PageGeometry,
+  fontFamily: string,
+): Drawing {
   const draw = (
     text: PlacedText,
     topUnits: number,
@@ -43,9 +47,10 @@ export function toDrawing(pages: Page[], page: PageGeometry): Drawing {
     widthPt: toPoints(page.widthUnits),
     heightPt: toPoints(page.heightUnits),
     pages: pages.map(({ number, showNumber, lines, marginTexts }) => {
-      const texts = [...lines, ...marginTexts].map((text) =>
-        draw(text, page.topMarginUnits),
-      );
+      // In reading order, because copied text keeps the order of drawing.
+      const texts = [...lines, ...marginTexts]
+        .sort((a, b) => a.row - b.row || a.xUnits - b.xUnits)
+        .map((text) => draw(text, page.topMarginUnits));
       if (!showNumber) return texts;
       const label = `${number}.`;
       const pageNumber: PlacedText = {
@@ -73,39 +78,36 @@ export const toLayout = (pages: Page[]) =>
 export function renderPdf(
   pages: Page[],
   page: PageGeometry,
-  name = "sample",
+  font: MonospaceFont,
+  name: string,
 ): string {
   if (!existsSync(typst))
     throw new Error("Typst is missing. Run `pnpm typst` first.");
   mkdirSync(join(root, "out"), { recursive: true });
   writeFileSync(
     join(root, "out", `${name}.json`),
-    JSON.stringify(toDrawing(pages, page)),
+    JSON.stringify(toDrawing(pages, page, font.family)),
   );
   writeFileSync(
     join(root, "out", `${name}.layout.json`),
     JSON.stringify(toLayout(pages)),
   );
   const pdf = join(root, "out", `${name}.pdf`);
-  execFileSync(
+  rmSync(pdf, { force: true });
+  const { status, stderr, error } = spawnSync(
     typst,
     [
-      ...[
-        "compile",
-        "--root",
-        root,
-        "--font-path",
-        fontFolder,
-        "--ignore-system-fonts",
-      ],
-      ...[
-        "--input",
-        `drawing=/out/${name}.json`,
-        join(root, "src", "page.typ"),
-        pdf,
-      ],
+      ...["compile", "--root", root, "--ignore-system-fonts"],
+      ...["--font-path", font.folder],
+      ...["--input", `drawing=/out/${name}.json`],
+      ...[join(root, "src", "page.typ"), pdf],
     ],
-    { stdio: "inherit" },
+    { encoding: "utf8" },
   );
+  // Typst only warns when it does not find the font, and then draws with another one.
+  if (error || status !== 0 || stderr !== "") {
+    rmSync(pdf, { force: true });
+    throw error ?? new Error(`Typst: ${stderr}`);
+  }
   return pdf;
 }
