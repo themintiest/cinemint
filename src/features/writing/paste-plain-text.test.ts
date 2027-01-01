@@ -114,6 +114,15 @@ describe.each(ELEMENT_TYPES)("pasting into %s", (type) => {
   });
 });
 
+test("blank lines, also with only spaces, add no elements", () => {
+  const start = open([element("1", "dialogue", "a")], [0, 1]);
+  const text = "\n một\n\n  \n\u00a0\t\nhai\n\n";
+  expect(paste(start, text).elements).toEqual([
+    element("1", "dialogue", "a một"),
+    element(NEW_ID, "dialogue", "hai"),
+  ]);
+});
+
 test("foreign styling never comes in, and the text is in NFC", () => {
   const { elements } = send(open([element("1", "action")], [0, 0]), "paste", {
     "text/plain": "Tiếng  Việt".normalize("NFD"),
