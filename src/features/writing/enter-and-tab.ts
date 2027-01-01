@@ -99,18 +99,24 @@ export const pressTab: Command = (state, dispatch, view) => {
   return true;
 };
 
-/** Adds a line break inside the element, in the types that allow one. */
+/**
+ * Adds a line break inside the element, in the types that allow one. It can
+ * replace a selection, and the line where that starts is the one that stays.
+ */
 export const pressShiftEnter: Command = (state, dispatch, view) => {
   if (view?.composing) return false;
 
-  const tr = state.tr;
-  // With only a cursor, this would still change the formatting of the break.
-  if (!tr.selection.empty) tr.deleteSelection();
-  const [line] = selectedElementNodes(tr.selection);
+  const { $from, $to, from, to, empty } = state.selection;
+  const [line] = elementNodes(state.doc, from, from);
   if (!line) return false;
 
   if (KEY_RULES[elementValues(line.node).type].shiftEnterBreaksLine) {
-    dispatch?.(tr.insertText("\n").scrollIntoView());
+    const marks =
+      state.storedMarks ?? (empty ? $from.marks() : $from.marksAcross($to));
+    // `insertText` could replace the first line with its page break.
+    const tr = state.tr.replaceWith(from, to, state.schema.text("\n", marks));
+    tr.setSelection(TextSelection.create(tr.doc, from + 1));
+    dispatch?.(tr.scrollIntoView());
   }
   return true;
 };

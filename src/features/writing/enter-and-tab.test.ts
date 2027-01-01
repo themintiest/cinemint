@@ -351,6 +351,48 @@ describe("with text selected", () => {
     expect(cursor(state)).toMatchObject({ empty: true, id: elements[2]?.id });
   });
 
+  test.each([0, 3])(
+    "Shift+Enter across lines joins them into the first, from offset %i",
+    (offset) => {
+      const values = { pageBreakBefore: true };
+      const scene = [
+        element("1", "action", "một hai", values),
+        element("2", "sceneHeading", "ba bếp"),
+      ];
+      const { state, elements, transactions } = press(
+        open(scene, [0, offset], [1, 3]),
+        "Shift-Enter",
+      );
+      expect(elements).toEqual([
+        element("1", "action", `${"một".slice(0, offset)}\nbếp`, values),
+      ]);
+      expect(cursor(state)).toEqual({
+        empty: true,
+        id: "1",
+        offset: offset + 1,
+      });
+      expect(transactions).toHaveLength(1);
+    },
+  );
+
+  test("the line break that replaces formatted text keeps its formatting", () => {
+    const start = open(
+      [
+        {
+          id: "1",
+          type: "action",
+          content: [{ text: "một " }, { text: "hai", marks: ["bold"] }],
+        },
+      ],
+      [0, 4],
+      [0, 7],
+    );
+    expect(press(start, "Shift-Enter").elements[0]?.content).toEqual([
+      { text: "một " },
+      { text: "\n", marks: ["bold"] },
+    ]);
+  });
+
   test("Shift+Enter replaces it only where a line break is allowed", () => {
     expect(
       press(open(lines, [1, 2], [1, 3]), "Shift-Enter").elements[1],
