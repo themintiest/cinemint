@@ -19,8 +19,9 @@ export function ElementTypeMenu({ editor }: { editor: Editor }) {
   });
 
   const choose = (type: ElementType) => {
-    hasChosen.current = true;
     const { state, view } = editor;
+    if (!view.editable) return;
+    hasChosen.current = true;
     setElementType(type)(state, view.dispatch, view);
   };
 

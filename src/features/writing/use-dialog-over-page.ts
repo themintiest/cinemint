@@ -1,5 +1,6 @@
 import type { Editor } from "@tiptap/react";
 import {
+  type MouseEventHandler,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -14,7 +15,7 @@ export interface DialogOverPage {
   open: () => void;
   close: () => void;
   /** For the button that opens the dialog. */
-  trigger: { onMouseDown: () => void; onClick: () => void };
+  trigger: { onMouseDown: MouseEventHandler; onClick: MouseEventHandler };
 }
 
 /**
@@ -26,19 +27,24 @@ export function useDialogOverPage(editor: Editor | null): DialogOverPage {
   const [isOpen, setIsOpen] = useState(false);
   const isBusy = useRef(false);
   const origin = useRef<Element | null>(null);
-  const pressed = useRef<{ origin: Element | null; wasComposing: boolean }>(
-    null,
-  );
+  /** Where the focus was when a press interrupted a word. */
+  const pressed = useRef<{ origin: Element | null }>(null);
 
-  const open = useCallback(() => {
-    if (isBusy.current) return;
-    isBusy.current = true;
-    origin.current = pressed.current?.origin ?? document.activeElement;
-    const wasComposing = pressed.current?.wasComposing ?? false;
-    pressed.current = null;
-    if (!editor) setIsOpen(true);
-    else void finishWord(editor, wasComposing).then(() => setIsOpen(true));
-  }, [editor]);
+  const start = useCallback(
+    (press: { origin: Element | null } | null) => {
+      if (isBusy.current) return;
+      isBusy.current = true;
+      origin.current = press ? press.origin : document.activeElement;
+      if (!editor) setIsOpen(true);
+      else {
+        void finishWord(editor.view, press !== null).then(() =>
+          setIsOpen(true),
+        );
+      }
+    },
+    [editor],
+  );
+  const open = useCallback(() => start(null), [start]);
 
   const comeBack = useRef<() => void>(null);
   // Before the dialog takes the focus.
@@ -60,15 +66,17 @@ export function useDialogOverPage(editor: Editor | null): DialogOverPage {
       setIsOpen(false);
     },
     trigger: {
-      // The click itself comes after the webview has moved the focus, which
-      // also makes an input method finish its word.
-      onMouseDown: () => {
-        pressed.current = {
-          origin: document.activeElement,
-          wasComposing: editor?.view.composing ?? false,
-        };
+      onMouseDown: (event) => {
+        const isInterrupting = event.button === 0 && editor?.view.composing;
+        pressed.current = isInterrupting
+          ? { origin: document.activeElement }
+          : null;
+        // The focus stays where the writer is. Only a word that is being
+        // composed needs it to move: that makes the input method finish it.
+        if (!isInterrupting) event.preventDefault();
       },
-      onClick: open,
+      // Without a press of the mouse, the click comes from the keyboard.
+      onClick: ({ detail }) => start(detail > 0 ? pressed.current : null),
     },
   };
 }

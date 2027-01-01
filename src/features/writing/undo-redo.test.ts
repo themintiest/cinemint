@@ -67,6 +67,7 @@ class Writer {
     return {
       state: this.state,
       composing: this.composing,
+      editable: true,
       dispatch: this.dispatch,
       hasFocus: () => true,
       endOfTextblock: (direction: string, { selection }: EditorState) => {

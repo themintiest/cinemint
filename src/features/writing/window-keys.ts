@@ -67,6 +67,7 @@ function takeKey(command: Command): Command {
 
 /** Runs a command with the focus on the page, without which it cannot scroll. */
 export function runInEditor(command: Command, view: EditorView): void {
+  if (!view.editable) return;
   if (!view.hasFocus()) view.focus();
   command(view.state, view.dispatch, view);
 }

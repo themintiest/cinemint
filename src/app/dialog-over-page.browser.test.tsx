@@ -74,6 +74,11 @@ afterEach(() => {
   container.remove();
 });
 
+/** Puts the focus on the body, which a dialog can also lose it to. */
+function blurDialog() {
+  (document.activeElement as HTMLElement).blur();
+}
+
 /** Selects the last three letters, and gives what the page then looks like. */
 async function selectLetters() {
   const before = await pixels();
@@ -156,7 +161,9 @@ test("keys and edits do not reach the page while Settings is open", async () => 
   const backspace = server.browser === "webkit" ? "" : "{Backspace}";
   const keys = `x${backspace}{Delete}{${MODIFIER}>}ztv{/${MODIFIER}}`;
   await type(keys);
-  // This leaves the dialog open, and takes the focus out of it.
+  blurDialog();
+  await type(keys);
+  // This leaves the dialog open.
   await userEvent.click(document.body, {
     button: "right",
     position: { x: 300, y: 300 },
@@ -183,6 +190,56 @@ test("keys and edits do not reach the page while Settings is open", async () => 
   await expect.element(screenplay).toHaveFocus();
   expect(text()).toBe(TEXT);
   expect(selected()).toBe("rơi");
+});
+
+test("the selection cannot be changed while Settings is open", async () => {
+  await selectLetters();
+  await type(SHORTCUT);
+  await expect.element(dialog).toBeVisible();
+  await type("{Tab}{Shift>}{ArrowLeft}{ArrowLeft}{/Shift}");
+  blurDialog();
+  await type("{Shift>}{ArrowLeft}{ArrowLeft}{/Shift}");
+  // What an engine could do with these keys by itself.
+  document.getSelection()?.selectAllChildren(pageElement());
+  await new Promise((resolve) => setTimeout(resolve, 50));
+
+  await type("{Escape}");
+  await expect.element(screenplay).toHaveFocus();
+  expect(selected()).toBe("rơi");
+  await type("X");
+  await expect.poll(text).toBe("INT. NHÀ\nMưa X");
+});
+
+test("the toolbar behind Settings cannot change the page", async () => {
+  await selectLetters();
+  await type(SHORTCUT);
+  await expect.element(dialog).toBeVisible();
+  await userEvent.click(document.body, {
+    button: "right",
+    position: { x: 300, y: 300 },
+  });
+  expect(dialog.element().contains(document.activeElement)).toBe(true);
+  blurDialog();
+  const undo = [...document.querySelectorAll("button")].find(
+    (button) => button.getAttribute("aria-label") === "Undo",
+  );
+  undo?.click();
+  undo?.focus();
+  await type("{Enter}");
+  expect(text()).toBe(TEXT);
+});
+
+test("a right-click on Settings does not change where the focus returns", async () => {
+  await selectLetters();
+  await userEvent.click(settingsButton, { button: "right" });
+  await expect.element(screenplay).toHaveFocus();
+  const undo = page.getByRole("button", { name: "Undo" });
+  (undo.element() as HTMLElement).focus();
+  await type(SHORTCUT);
+  await expect.element(dialog).toBeVisible();
+  await type("{Escape}");
+  await expect.element(undo).toHaveFocus();
+  expect(text()).toBe(TEXT);
 });
 
 // Only Chromium lets a test act as an input method.

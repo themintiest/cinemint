@@ -7,20 +7,20 @@ import { ignoreHeldKey } from "./ignore-held-key";
 const EDITS = ["beforeinput", "cut", "drop", "paste"];
 
 /**
- * Waits until the word that an input method is composing is in the document.
- * Until then, neither the focus nor the selection may change.
+ * Waits until the word that an input method is composing is in the document, and
+ * any word that follows at once. Until then, neither the focus nor the selection
+ * may change. A word can end without an event, so this looks again and again.
  */
 export async function finishWord(
-  editor: Editor,
+  view: { readonly composing: boolean },
   wasComposing: boolean,
 ): Promise<void> {
-  const { view } = editor;
-  if (view.composing) {
-    await new Promise((resolve) =>
-      view.dom.addEventListener("compositionend", resolve, { once: true }),
-    );
-  } else if (!wasComposing) return;
-  await new Promise((resolve) => setTimeout(resolve, AFTER_COMPOSING_MS));
+  let isWriting = wasComposing || view.composing;
+  while (isWriting) {
+    isWriting = view.composing;
+    await new Promise((resolve) => setTimeout(resolve, AFTER_COMPOSING_MS));
+    isWriting ||= view.composing;
+  }
 }
 
 /**
@@ -37,12 +37,19 @@ export function leavePage(editor: Editor, origin: Element | null): () => void {
   };
   EDITS.forEach((type) => dom.addEventListener(type, stop, { capture: true }));
   editor.setEditable(false, false);
+  const { doc, selection } = editor.state;
 
   return () => {
     EDITS.forEach((type) =>
       dom.removeEventListener(type, stop, { capture: true }),
     );
     if (editor.isDestroyed) return;
+    // The webview can still change the selection of a read-only page.
+    const { state } = editor;
+    if (state.doc.eq(doc) && !state.selection.eq(selection)) {
+      const bookmark = selection.getBookmark();
+      editor.view.dispatch(state.tr.setSelection(bookmark.resolve(state.doc)));
+    }
     editor.setEditable(true, false);
     returnToPage(editor);
     // Through the page also here, because only that shows the selection again.
