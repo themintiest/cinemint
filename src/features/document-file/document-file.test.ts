@@ -249,12 +249,28 @@ describe("Save As", () => {
       // Another way to write the same path.
       path: PATH.toUpperCase(),
     });
-    screenplay.fileStore.write.mockResolvedValueOnce({
-      status: "failed",
-      reason: "diskFull",
-    });
+    screenplay.fileStore.write
+      .mockImplementationOnce((_path, ...args) =>
+        screenplay.memory.write(PATH, ...args),
+      )
+      .mockResolvedValueOnce({ status: "failed", reason: "diskFull" });
     await screenplay.saveAs();
+    expect(screenplay.problem()?.reason).toBe("diskFull");
     expect(screenplay.status()).toBe("unsaved");
+  });
+
+  test("onto the open file works while an earlier save is still running", async () => {
+    const screenplay = open();
+    await screenplay.save();
+    const { id } = screenplay.document(PATH);
+    screenplay.type("Mưa");
+    const place = screenplay.placeAt(PATH);
+    screenplay.chooseSavePath.mockResolvedValueOnce(place);
+    await Promise.all([screenplay.save(), screenplay.saveAs()]);
+    expect(screenplay.fileStore.write).toHaveBeenCalledTimes(4);
+    expect(screenplay.problem()).toBeNull();
+    expect(screenplay.status()).toBe("saved");
+    expect(screenplay.document(PATH).id).not.toBe(id);
   });
 
   test("changes nothing when the writer cancels", async () => {
@@ -366,6 +382,34 @@ describe("a failed write", () => {
     await screenplay.save();
     expect(screenplay.file()).toBeNull();
     expect(screenplay.status()).toBe("unsaved");
+  });
+
+  test("a write that succeeded without an answer is not taken for another program", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const screenplay = open();
+    await screenplay.save();
+    screenplay.type("một");
+    screenplay.fileStore.write.mockImplementationOnce(async (...args) => {
+      await screenplay.memory.write(...args);
+      return { status: "failed", reason: "unavailable" };
+    });
+    await screenplay.save();
+    expect(screenplay.status()).toBe("unsaved");
+    screenplay.type("hai");
+    screenplay.fileStore.write.mockRejectedValueOnce(new Error("no answer"));
+    await screenplay.save();
+
+    screenplay.type("ba");
+    await screenplay.save();
+    expect(screenplay.problem()).toBeNull();
+    expect(screenplay.textIn(PATH)).toBe("ba");
+
+    // A change by another program is still found.
+    screenplay.type("bốn");
+    screenplay.files.set(PATH, "của người khác");
+    await screenplay.save();
+    expect(screenplay.files.get(PATH)).toBe("của người khác");
+    expect(screenplay.problem()?.reason).toBe("changedOutside");
   });
 
   test("an unexpected error is a failed save too, and later saves still run", async () => {

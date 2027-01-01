@@ -206,10 +206,26 @@ fn create_temporary(path: &Path) -> io::Result<NamedTempFile> {
 
 fn flush(file: &File) -> io::Result<()> {
     let flushed = file.sync_all();
-    // Asks the drive itself to flush, which network drives may not support.
     #[cfg(target_os = "macos")]
-    let flushed = flushed.or_else(|_| rustix::fs::fsync(file).map_err(io::Error::from));
+    let flushed = flushed.or_else(|error| {
+        if full_flush_is_missing(&error) {
+            rustix::fs::fsync(file).map_err(io::Error::from)
+        } else {
+            Err(error)
+        }
+    });
     flushed
+}
+
+/// macOS asks the drive itself to flush, which network drives may not support.
+/// Any other error is real, and the system may report it only once.
+#[cfg(target_os = "macos")]
+fn full_flush_is_missing(error: &io::Error) -> bool {
+    use rustix::io::Errno;
+    matches!(
+        Errno::from_io_error(error),
+        Some(Errno::NOTSUP | Errno::OPNOTSUPP | Errno::NOTTY | Errno::INVAL)
+    )
 }
 
 /// Makes the rename itself survive a power cut. The file is already complete,
@@ -491,6 +507,20 @@ mod tests {
             );
             assert_eq!(fs::read_to_string(&path).unwrap(), "cũ");
             assert_eq!(names(folder.path()).len(), 1);
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn only_a_missing_full_flush_is_not_an_error() {
+        use rustix::io::Errno;
+        for (errno, expected) in [
+            (Errno::NOTSUP, true),
+            (Errno::NOTTY, true),
+            (Errno::IO, false),
+            (Errno::NOSPC, false),
+        ] {
+            assert_eq!(full_flush_is_missing(&errno.into()), expected, "{errno}");
         }
     }
 

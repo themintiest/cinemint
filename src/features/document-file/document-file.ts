@@ -90,6 +90,11 @@ export function createDocumentFile({
 
   let lastWrite = Promise.resolve();
   let isChoosing = false;
+  /**
+   * What failed writes to the open file tried to write. On a network drive, a
+   * write can succeed although its answer never arrives.
+   */
+  const attempts = new Set<string>();
 
   /** Runs one write at a time, in the order of the calls. */
   function inTurn(write: () => Promise<void>): Promise<void> {
@@ -117,6 +122,7 @@ export function createDocumentFile({
       });
       const result = await writeText(text);
       if (result.status === "saved") {
+        attempts.clear();
         const { hash } = result;
         state.setState({
           id,
@@ -144,11 +150,28 @@ export function createDocumentFile({
     return inTurn(async () => {
       const { file, id } = state.getState();
       if (!file) return;
-      const result = await write(file, id, readContent, (text) =>
-        fileStore.write(file.path, text, file.hash),
-      );
+      const result = await write(file, id, readContent, async (text) => {
+        attempts.add(text);
+        const result = await fileStore.write(file.path, text, file.hash);
+        if (result.status !== "conflict") return result;
+        attempts.delete(text);
+        return (await isOwnAttempt(file.path, result.actualHash))
+          ? fileStore.write(file.path, text, result.actualHash)
+          : result;
+      });
       if (fileMayDiffer(result)) state.setState({ saved: null });
     });
+  }
+
+  /** Whether the file holds what an earlier write left there. */
+  async function isOwnAttempt(path: string, hash: string | null) {
+    if (hash === null || attempts.size === 0) return false;
+    try {
+      const found = await fileStore.read(path);
+      return found.hash === hash && attempts.has(found.content);
+    } catch {
+      return false;
+    }
   }
 
   async function saveAs(readContent: ReadDocumentContent, names: SaveNames) {
@@ -180,26 +203,32 @@ export function createDocumentFile({
       const { file, id } = state.getState();
       // A copy is a screenplay of its own. The first file is not a copy.
       const newDocumentId = file ? newId() : id;
+      const isOpenFile = file?.realPath === chosen.realPath;
+      let hashOnDisk = file?.hash;
       const result = await write(
         chosen,
         newDocumentId,
         readContent,
         async (text) => {
           const result = await fileStore.write(chosen.path, text, null);
+          if (result.status !== "conflict" || result.actualHash === null) {
+            return result;
+          }
+          hashOnDisk = result.actualHash;
           // The writer agreed to replace the file that was there in the dialog,
-          // and no other.
-          return result.status === "conflict" &&
-            result.actualHash !== null &&
-            result.actualHash === chosen.hash
-            ? fileStore.write(chosen.path, text, result.actualHash)
+          // and no other. A save that was still running then may have changed it.
+          const isConfirmed =
+            hashOnDisk === chosen.hash ||
+            (isOpenFile && hashOnDisk === file.hash);
+          return isConfirmed
+            ? fileStore.write(chosen.path, text, hashOnDisk)
             : result;
         },
       );
-      const isOpenFile = file?.realPath === chosen.realPath;
       if (
         result.status !== "saved" &&
         isOpenFile &&
-        (fileMayDiffer(result) || chosen.hash !== file.hash)
+        (fileMayDiffer(result) || hashOnDisk !== file.hash)
       ) {
         state.setState({ saved: null });
       }
