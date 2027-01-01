@@ -188,11 +188,15 @@ test("on macOS, a held Ctrl+H stops at an empty Dialogue line", async () => {
     const mac = await import("./backspace-and-delete");
     expect(mac.baseKeys["Ctrl-h"]).toBe(mac.pressBackspace);
     const { view } = new Page([element("1", "dialogue")], [0, 0]);
-    const event = { key: "h", ctrlKey: true } as KeyboardEvent;
-    expect(mac.stopHeldBackspace(view, { ...event, repeat: true })).toBe(true);
-    expect(mac.stopHeldBackspace(view, { ...event, repeat: false })).toBe(
-      false,
-    );
+    const plugin = mac.stopHeldBackspace();
+    const press = (repeat: boolean) =>
+      plugin.props.handleKeyDown?.call(plugin, view, {
+        key: "h",
+        ctrlKey: true,
+        repeat,
+      } as KeyboardEvent);
+    expect(press(true)).toBe(true);
+    expect(press(false)).toBe(false);
   } finally {
     vi.doUnmock("@tiptap/pm/commands");
     vi.resetModules();
@@ -241,6 +245,18 @@ describe("an empty Dialogue line", () => {
       expect(page.elements).toEqual([element("1", "action")]);
     },
   );
+
+  test("held down from there, Backspace changes the type and stops", () => {
+    const page = new Page(scene, [1, 0]);
+    page.backspace();
+    for (let count = 0; count < 5; count += 1) page.backspace({ repeat: true });
+    expect(page.elements).toEqual([scene[0], element("2", "action")]);
+    page.backspace();
+    expect(page.elements).toEqual([scene[0]]);
+    // The next press can be held again.
+    page.backspace({ repeat: true });
+    expect(page.elements).toEqual([element("1", "character", "la")]);
+  });
 
   test("other empty lines do not change their type", () => {
     for (const type of ELEMENT_TYPES) {

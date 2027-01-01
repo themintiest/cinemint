@@ -1,7 +1,7 @@
 import { Editor } from "@tiptap/core";
 import { EditorState, TextSelection, type Transaction } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 
 import { ELEMENT_TYPES, type ElementType } from "../../core/element-types";
 import type { ScreenplayElement } from "../../core/screenplay";
@@ -9,6 +9,7 @@ import { fromEditorDocument, toEditorContent } from "./conversion";
 import { editorExtensions } from "./editor-extensions";
 import { elementNodes } from "./elements-in-document";
 import { separateSelection } from "./own-step";
+import { pastePlainText } from "./paste-plain-text";
 import { redo, stepsToUndo, undo } from "./undo-redo";
 
 const { schema, extensionManager } = new Editor({
@@ -165,6 +166,13 @@ test("a Parenthetical drops parentheses around a whole line", () => {
   ]);
   // Nothing is left to paste, so there is no step to undo either.
   expect(paste(empty, "()").state).toBe(empty);
+  expect(paste(empty, "()\n(a)\n()\n(b)").elements).toEqual([
+    element("1", "parenthetical", "a"),
+    element(NEW_ID, "parenthetical", "b"),
+  ]);
+  const line = [element("1", "parenthetical", "khẽ")];
+  const selected = open(line, [0, 0], [0, 3]);
+  expect(paste(selected, "()").state).toBe(selected);
 });
 
 describe("with text selected", () => {
@@ -205,10 +213,71 @@ describe("with text selected", () => {
   });
 });
 
-test("nothing is pasted while an input method is composing", () => {
-  const start = open([element("1", "dialogue", "tieng")], [0, 5]);
-  const data = { "text/plain": "x" };
-  expect(send(start, "paste", data, { composing: true }).state).toBe(start);
+test("a link without other text is pasted as its address", () => {
+  const start = open([element("1", "action")], [0, 0]);
+  const address = "https://example.com/";
+  expect(send(start, "paste", { "text/uri-list": address }).elements).toEqual([
+    element("1", "action", address),
+  ]);
+});
+
+describe("a paste while an input method is composing", () => {
+  const scene = [element("1", "dialogue", "tieng"), element("2", "action")];
+
+  /** Pastes during a word that then ends with the cursor in a place. */
+  const pasteInWord = (cursor: Place, { nextWord = false } = {}) => {
+    vi.useFakeTimers();
+    const plugin = pastePlainText();
+    const handlers = plugin.props.handleDOMEvents;
+    const view = {
+      state: open(scene, [0, 5]),
+      composing: true,
+      isDestroyed: false,
+      dispatch(tr: Transaction) {
+        this.state = this.state.apply(tr);
+      },
+    };
+    view.dispatch = view.dispatch.bind(view);
+    const editor = view as unknown as EditorView;
+    const event = {
+      preventDefault: () => undefined,
+      clipboardData: { getData: () => " x" },
+    } as unknown as ClipboardEvent;
+    const endWord = () => {
+      view.composing = false;
+      handlers?.compositionend?.call(plugin, editor, {} as CompositionEvent);
+    };
+    handlers?.paste?.call(plugin, editor, event);
+    vi.runAllTimers();
+    expect(read(view.state)).toEqual(scene);
+
+    view.state = open(scene, cursor);
+    endWord();
+    expect(read(view.state)).toEqual(scene);
+    if (nextWord) {
+      view.composing = true;
+      vi.runAllTimers();
+      expect(read(view.state)).toEqual(scene);
+      endWord();
+    }
+    vi.runAllTimers();
+    const pasted = read(view.state);
+    endWord();
+    vi.runAllTimers();
+    expect(read(view.state)).toEqual(pasted);
+    vi.useRealTimers();
+    return pasted;
+  };
+
+  test("waits for the end of the word, and goes in once", () => {
+    const pasted = [element("1", "dialogue", "tieng x"), scene[1]];
+    expect(pasteInWord([0, 5])).toEqual(pasted);
+    expect(pasteInWord([0, 5], { nextWord: true })).toEqual(pasted);
+  });
+
+  test("does not follow the cursor to another line", () => {
+    expect(pasteInWord([1, 0])).toEqual(scene);
+  });
 });
 
 test("dropping does nothing", () => {

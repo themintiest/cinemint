@@ -1,10 +1,12 @@
 import { Fragment, type Mark, Slice } from "@tiptap/pm/model";
 import { type Command, Plugin, TextSelection } from "@tiptap/pm/state";
 import { ReplaceStep } from "@tiptap/pm/transform";
+import type { EditorView } from "@tiptap/pm/view";
 
 import { newId } from "../../core/new-id";
 import { pastedElementText, pastedLines } from "../../core/pasted-text";
 import { splitElement } from "../../core/split-element";
+import { AFTER_COMPOSING_MS } from "./composition";
 import { elementValues, toEditorAttributes } from "./conversion";
 import { elementNodes } from "./elements-in-document";
 import { joinLines } from "./join-lines";
@@ -37,24 +39,26 @@ export function insertPlainText(text: string): Command {
     const values = elementValues(node);
     const hasTextBefore = from > position + 1;
     const hasTextAfter = from < position + 1 + node.content.size;
-    const nodes = lines.map((line, index) => {
+    const texts = lines.flatMap((line, index) => {
       const isWholeElement =
         !(index === 0 && hasTextBefore) &&
         !(index === lines.length - 1 && hasTextAfter);
-      const content = isWholeElement
-        ? pastedElementText(values.type, line)
-        : line;
+      const text = isWholeElement ? pastedElementText(values.type, line) : line;
+      // A Parenthetical keeps nothing of a line with only parentheses.
+      return text ? [text] : [];
+    });
+    if (texts.length === 0) return false;
+
+    const nodes = texts.map((text, index) => {
       const [, added] = splitElement(values, "middle", newId());
       return node.type.create(
         index === 0 ? node.attrs : toEditorAttributes(added),
-        content ? state.schema.text(content, marks) : null,
+        state.schema.text(text, marks),
       );
     });
 
     // Open at both ends: the text around the cursor joins the first and the last.
     const slice = new Slice(Fragment.from(nodes), 1, 1);
-    // Parentheses alone leave nothing to paste into a Parenthetical.
-    if (slice.size === 0 && state.selection.empty) return false;
     tr.step(new ReplaceStep(from, from, slice));
     tr.setSelection(TextSelection.create(tr.doc, from + slice.size));
     dispatch?.(tr.scrollIntoView());
@@ -62,21 +66,53 @@ export function insertPlainText(text: string): Command {
   });
 }
 
+/** Safari and some apps describe a copied link only as an address. */
+function plainText(data: DataTransfer | null): string {
+  return data?.getData("text/plain") || data?.getData("text/uri-list") || "";
+}
+
 /**
  * Pastes only the plain text of the clipboard, and turns off dropping. The
  * editor never reads HTML from outside, so no foreign styling can come in.
  */
 export function pastePlainText(): Plugin {
+  // A change during a composition could lose its letters, so a paste waits for
+  // the end of the word, in the line where the writer asked for it.
+  let waiting: { text: string; elementId: unknown } | undefined;
+
+  const pasteWaiting = (view: EditorView) => {
+    // Another word can have started in the meantime. Its end comes here again.
+    if (view.isDestroyed || view.composing || !waiting) return;
+    const { text, elementId } = waiting;
+    waiting = undefined;
+    const { empty, $head } = view.state.selection;
+    if (empty && $head.parent.attrs.id === elementId) {
+      insertPlainText(text)(view.state, view.dispatch, view);
+    }
+  };
+
   return new Plugin({
     props: {
       handleDOMEvents: {
         paste(view, event) {
           event.preventDefault();
-          // A change now could lose the letters that are being composed.
-          if (view.composing) return true;
-          const text = event.clipboardData?.getData("text/plain") ?? "";
-          insertPlainText(text)(view.state, view.dispatch, view);
+          const text = plainText(event.clipboardData);
+          if (view.composing) {
+            const elementId: unknown =
+              view.state.selection.$head.parent.attrs.id;
+            waiting = { text, elementId };
+          } else {
+            insertPlainText(text)(view.state, view.dispatch, view);
+          }
           return true;
+        },
+        compositionend(view) {
+          if (waiting) {
+            setTimeout(() => {
+              pasteWaiting(view);
+            }, AFTER_COMPOSING_MS);
+          }
+          return false;
         },
         dragover(_view, event) {
           event.preventDefault();

@@ -79,9 +79,9 @@ const Editing = Extension.create({
   addProseMirrorPlugins: () => [
     uniqueElementIds(),
     pastePlainText(),
+    stopHeldBackspace(),
     new Plugin({
       props: {
-        handleKeyDown: stopHeldBackspace,
         handleTextInput: typeOverLines,
       },
     }),

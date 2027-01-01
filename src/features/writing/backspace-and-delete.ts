@@ -1,7 +1,6 @@
 import { baseKeymap } from "@tiptap/pm/commands";
 import { keydownHandler } from "@tiptap/pm/keymap";
-import type { Command, EditorState } from "@tiptap/pm/state";
-import type { EditorView } from "@tiptap/pm/view";
+import { type Command, type EditorState, Plugin } from "@tiptap/pm/state";
 
 import { elementNodes } from "./elements-in-document";
 import { joinLines } from "./join-lines";
@@ -94,25 +93,33 @@ export const baseKeys: Readonly<Record<string, Command>> = Object.fromEntries(
   }),
 );
 
-/** Every key that works as Backspace, on an empty Dialogue line only. */
-const ignoreOnEmptyDialogue = keydownHandler(
-  Object.fromEntries(
-    Object.entries(baseKeys)
-      .filter(([, command]) => command === pressBackspace)
-      .map(([key]) => [
-        key,
-        (state, _dispatch, view) => !view?.composing && isEmptyDialogue(state),
-      ]),
-  ),
-);
-
 /**
- * Stops a Backspace that is held down at an empty Dialogue line. The press began
- * before the line was empty, so it must not change the type.
+ * Stops a Backspace that is held down once it reaches an empty Dialogue line.
+ * The press that empties the line must not change its type, and the one that
+ * changes the type must not go on to delete the name of the character above.
  */
-export function stopHeldBackspace(
-  view: EditorView,
-  event: KeyboardEvent,
-): boolean {
-  return event.repeat && ignoreOnEmptyDialogue(view, event);
+export function stopHeldBackspace(): Plugin {
+  let hasStopped = false;
+  const handleBackspace = keydownHandler(
+    Object.fromEntries(
+      Object.entries(baseKeys)
+        .filter(([, command]) => command === pressBackspace)
+        .map(([key]) => [
+          key,
+          (state, _dispatch, view) => {
+            if (view?.composing) return false;
+            hasStopped ||= isEmptyDialogue(state);
+            return hasStopped;
+          },
+        ]),
+    ),
+  );
+  return new Plugin({
+    props: {
+      handleKeyDown(view, event) {
+        if (!event.repeat) hasStopped = false;
+        return handleBackspace(view, event) && event.repeat;
+      },
+    },
+  });
 }
