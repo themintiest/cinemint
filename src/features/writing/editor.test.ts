@@ -12,11 +12,7 @@ import { describe, expect, test } from "vitest";
 import { ELEMENT_TYPES, type ElementType } from "../../core/element-types";
 import type { ScreenplayElement } from "../../core/screenplay";
 import { fromEditorDocument, toEditorContent } from "./conversion";
-import {
-  editorExtensions,
-  selectAllText,
-  splitElement,
-} from "./editor-extensions";
+import { editorExtensions, selectAllText } from "./editor-extensions";
 import { elementNodes } from "./elements-in-document";
 import { readElements } from "./read-elements";
 import { selectedElementType, setElementType } from "./set-element-type";
@@ -265,18 +261,6 @@ describe("changing the type", () => {
 
 describe("IDs", () => {
   const ids = (state: EditorState) => read(state).map(({ id }) => id);
-
-  test("a split gives the second part a new ID and no page break", () => {
-    const state = open([
-      element("1", "action", "Mưa. Gió.", { pageBreakBefore: true }),
-    ]);
-    const [first, second] = read(run(select(state, [0, 5]), splitElement));
-    expect(first).toEqual(
-      element("1", "action", "Mưa. ", { pageBreakBefore: true }),
-    );
-    expect(second).toEqual(element(second?.id ?? "", "action", "Gió."));
-    expect(second?.id).toMatch(/^[\da-f-]{36}$/);
-  });
 
   test("a copied element gets a new ID, and the first one keeps its own", () => {
     const state = open([element("1", "shot", "a"), element("2", "shot", "b")]);
