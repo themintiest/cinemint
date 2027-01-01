@@ -29,6 +29,27 @@ pub enum FailureReason {
     Unavailable,
 }
 
+/// Why a file cannot be read.
+#[derive(Debug, PartialEq, Serialize)]
+#[serde(untagged)]
+pub enum ReadFailure {
+    Failed(FailureReason),
+    Content(ContentProblem),
+}
+
+#[derive(Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ContentProblem {
+    /// The bytes are not UTF-8.
+    NotText,
+}
+
+impl From<FailureReason> for ReadFailure {
+    fn from(reason: FailureReason) -> Self {
+        Self::Failed(reason)
+    }
+}
+
 #[derive(Debug, PartialEq, Serialize)]
 #[serde(tag = "status", rename_all = "camelCase")]
 pub enum WriteResult {
@@ -126,10 +147,11 @@ enum Step {
     Rename,
 }
 
-pub fn read(path: &Path) -> Result<TextFile, FailureReason> {
+pub fn read(path: &Path) -> Result<TextFile, ReadFailure> {
     let bytes = fs::read(real_path(path)).map_err(|error| reason(&error))?;
     let hash = hash(&bytes);
-    let content = String::from_utf8(bytes).map_err(|_| FailureReason::Unavailable)?;
+    let content =
+        String::from_utf8(bytes).map_err(|_| ReadFailure::Content(ContentProblem::NotText))?;
     Ok(TextFile { content, hash })
 }
 
@@ -554,6 +576,22 @@ mod tests {
         });
         assert_eq!(answer, None);
         assert_eq!(within(Duration::from_secs(5), || 1), Some(1));
+    }
+
+    #[test]
+    fn a_file_that_cannot_be_read_says_why() {
+        let folder = folder();
+        let path = folder.path().join(NAME);
+        let code = |result: Result<TextFile, ReadFailure>| {
+            serde_json::to_value(result.unwrap_err()).unwrap()
+        };
+        assert_eq!(code(read(&path)), "unavailable");
+        fs::write(&path, [0xff, 0xfe, b'a', 0]).unwrap();
+        assert_eq!(code(read(&path)), "notText");
+        assert_eq!(
+            serde_json::to_value(ReadFailure::from(FailureReason::NoPermission)).unwrap(),
+            "noPermission"
+        );
     }
 
     #[test]

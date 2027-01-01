@@ -1,16 +1,20 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 
+import { DEFAULT_PAGE_STYLE } from "../../core/page-style";
 import type {
   ScreenplayDocument,
   ScreenplayElement,
 } from "../../core/screenplay";
 import {
+  type AskAboutUnsavedChanges,
   createDocumentFile,
   type DocumentContent,
   saveStatus,
+  type ScreenplayEditor,
 } from "./document-file";
 import { createMemoryFileStore } from "./memory-file-store";
 import type {
+  ChooseOpenPath,
   ChooseSavePath,
   FileStore,
   IsSameFile,
@@ -25,7 +29,7 @@ const LINE_ID = "7c1f0a0e-2b6d-4a43-8d0e-5b1c9a7e6f21";
 
 /** Equal to another content with the same text, as in the editor after undo. */
 class TypedText implements DocumentContent {
-  constructor(private readonly text: string) {}
+  constructor(readonly text: string) {}
   get elements(): ScreenplayElement[] {
     const content = this.text ? [{ text: this.text }] : [];
     return [{ id: LINE_ID, type: "action", content }];
@@ -60,18 +64,37 @@ function open(stub: Partial<FileStore> = {}) {
   const isSameFile = vi.fn<IsSameFile>((path, other) =>
     Promise.resolve(path.toLowerCase() === other.toLowerCase()),
   );
+  const chooseOpenPath = vi.fn<ChooseOpenPath>(() =>
+    Promise.resolve(OTHER_PATH),
+  );
   const documentFile = createDocumentFile({
     fileStore,
+    chooseOpenPath,
     chooseSavePath,
     isSameFile,
   });
   let typed = new TypedText("");
+  const editor = {
+    read: vi.fn(() => typed),
+    endWord: vi.fn<ScreenplayEditor["endWord"]>(() => Promise.resolve()),
+    waitUntilFree: vi.fn<ScreenplayEditor["waitUntilFree"]>(() =>
+      Promise.resolve(),
+    ),
+    load: vi.fn<ScreenplayEditor["load"]>((elements) => {
+      typed = new TypedText(elements[0]?.content[0]?.text ?? "");
+      return typed;
+    }),
+  };
+  const ask = vi.fn<AskAboutUnsavedChanges>(() => Promise.resolve("cancel"));
 
   return {
     files,
     fileStore,
     memory,
+    chooseOpenPath,
     chooseSavePath,
+    editor,
+    ask,
     placeAt,
     isSameFile,
     documentFile,
@@ -80,6 +103,10 @@ function open(stub: Partial<FileStore> = {}) {
     },
     save: () => documentFile.save(() => typed, NAMES),
     saveAs: () => documentFile.saveAs(() => typed, NAMES),
+    startNew: () => documentFile.startNew(editor, ask, NAMES),
+    openFile: () => documentFile.open(editor, ask, NAMES),
+    text: () => typed.text,
+    openProblem: () => documentFile.state.getState().openProblem,
     status: () => saveStatus(documentFile.state.getState(), typed),
     problem: () => documentFile.state.getState().problem,
     file: () => documentFile.state.getState().file,
@@ -615,4 +642,498 @@ describe("what the app knows about the file", () => {
     expect(screenplay.fileStore.write).toHaveBeenCalledTimes(1);
     expect(screenplay.problem()?.reason).toBe("unavailable");
   });
+});
+
+/** A file as the app writes it, with one line. */
+function fileWith(text: string, changes: object = {}): string {
+  return JSON.stringify({
+    format: "cinemint",
+    schemaVersion: 1,
+    id: OTHER_ID,
+    titlePage: { title: "Bản hai", author: "", titleFontSizePt: 14 },
+    pageStyle: { ...DEFAULT_PAGE_STYLE, pageSize: "Letter" },
+    elements: [{ id: LINE_ID, type: "action", content: [{ text }] }],
+    ...changes,
+  });
+}
+const OTHER_ID = "0b9d7a52-6f0c-4c1e-9a53-3d1f4f6f2a10";
+
+/** A promise that the test ends. */
+function later<T>() {
+  let finish: (value: T) => void = () => {};
+  const promise = new Promise<T>((resolve) => (finish = resolve));
+  return { promise, finish: (value: T) => finish(value) };
+}
+
+describe("Open", () => {
+  test.each(["NFC", "NFD"])(
+    "a file with a name in %s replaces everything, and is saved at that exact path",
+    async (form) => {
+      const path = `C:\\Kịch bản\\${"Mưa Đêm ở Huế".normalize(form)}.scrx`;
+      const screenplay = open();
+      screenplay.files.set(path, fileWith("Bão".normalize("NFD")));
+      const onDisk = screenplay.files.get(path);
+      screenplay.chooseOpenPath.mockResolvedValueOnce(path);
+      expect(await screenplay.openFile()).toBe(true);
+
+      expect(screenplay.chooseOpenPath).toHaveBeenCalledWith({
+        fileType: "Kịch bản",
+        extension: "scrx",
+      });
+      expect(screenplay.ask).not.toHaveBeenCalled();
+      expect(screenplay.documentFile.state.getState()).toMatchObject({
+        id: OTHER_ID,
+        titlePage: { title: "Bản hai", titleFontSizePt: 14 },
+        pageStyle: { pageSize: "Letter" },
+        file: { path, name: "Mưa Đêm ở Huế".normalize(form) },
+        problem: null,
+        openProblem: null,
+      });
+      expect(screenplay.editor.load).toHaveBeenCalledWith(
+        [{ id: LINE_ID, type: "action", content: [{ text: "Bão" }] }],
+        { ...DEFAULT_PAGE_STYLE, pageSize: "Letter" },
+      );
+      // Repairing is not an edit, and writes nothing.
+      expect(screenplay.status()).toBe("saved");
+      expect(screenplay.files.get(path)).toBe(onDisk);
+      expect(screenplay.fileStore.write).not.toHaveBeenCalled();
+
+      screenplay.type("Bão to");
+      await screenplay.save();
+      expect(screenplay.problem()).toBeNull();
+      expect(screenplay.document(path)).toMatchObject({
+        id: OTHER_ID,
+        titlePage: { title: "Bản hai" },
+        pageStyle: { pageSize: "Letter" },
+      });
+      expect(screenplay.textIn(path)).toBe("Bão to");
+      expect([...screenplay.files.keys()]).toEqual([path]);
+    },
+  );
+
+  test.each([
+    ["a newer version", fileWith("", { schemaVersion: 2 }), "newerVersion"],
+    ["damage", fileWith("Bão").slice(0, 100), "damaged"],
+  ])(
+    "%s is reported, and nothing else happens",
+    async (_name, file, reason) => {
+      const screenplay = open();
+      screenplay.type("Mưa");
+      await screenplay.save();
+      screenplay.type("Mưa to");
+      const before = screenplay.documentFile.state.getState();
+      screenplay.files.set(OTHER_PATH, file);
+      expect(await screenplay.openFile()).toBe(false);
+
+      expect(screenplay.documentFile.state.getState()).toEqual({
+        ...before,
+        openProblem: { name: "Bản hai", reason },
+      });
+      expect(screenplay.ask).not.toHaveBeenCalled();
+      expect(screenplay.editor.load).not.toHaveBeenCalled();
+      await screenplay.save();
+      expect(screenplay.textIn(PATH)).toBe("Mưa to");
+      expect(screenplay.files.get(OTHER_PATH)).toBe(file);
+
+      screenplay.documentFile.closeOpenProblem();
+      expect(screenplay.openProblem()).toBeNull();
+    },
+  );
+
+  test.each([
+    ["notText", "damaged"],
+    ["noPermission", "noPermission"],
+    ["locked", "locked"],
+    ["unavailable", "unavailable"],
+    ["something else", "unavailable"],
+  ])("a read that fails with %s is %s", async (message, reason) => {
+    const screenplay = open();
+    screenplay.fileStore.read = () => Promise.reject(new Error(message));
+    expect(await screenplay.openFile()).toBe(false);
+    expect(screenplay.openProblem()).toEqual({ name: "Bản hai", reason });
+    expect(screenplay.file()).toBeNull();
+  });
+
+  test("the file that is already open is not loaded again, also by another path", async () => {
+    const screenplay = open();
+    screenplay.type("Mưa");
+    await screenplay.save();
+    screenplay.type("Mưa to");
+    const before = screenplay.documentFile.state.getState();
+    screenplay.chooseOpenPath.mockResolvedValueOnce(PATH.toUpperCase());
+    expect(await screenplay.openFile()).toBe(false);
+    expect(screenplay.documentFile.state.getState()).toEqual(before);
+    expect(screenplay.ask).not.toHaveBeenCalled();
+    expect(screenplay.text()).toBe("Mưa to");
+  });
+
+  test("changes nothing when the writer cancels the dialog", async () => {
+    const screenplay = open();
+    screenplay.type("Mưa");
+    const before = screenplay.documentFile.state.getState();
+    screenplay.chooseOpenPath.mockResolvedValueOnce(null);
+    expect(await screenplay.openFile()).toBe(false);
+    expect(screenplay.documentFile.state.getState()).toEqual(before);
+    expect(screenplay.ask).not.toHaveBeenCalled();
+  });
+
+  test("an unexpected error keeps the screenplay, and Open works again", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const screenplay = open();
+    screenplay.files.set(OTHER_PATH, fileWith("Bão"));
+    const { id } = screenplay.documentFile.state.getState();
+    const broken = () => {
+      throw new Error("broken");
+    };
+    screenplay.chooseOpenPath.mockRejectedValueOnce(new Error("no dialog"));
+    expect(await screenplay.openFile()).toBe(false);
+    expect(screenplay.openProblem()?.reason).toBe("unavailable");
+    screenplay.editor.load.mockImplementationOnce(broken);
+    expect(await screenplay.openFile()).toBe(false);
+    expect(screenplay.documentFile.state.getState()).toMatchObject({
+      id,
+      file: null,
+      openProblem: { name: "Bản hai", reason: "unavailable" },
+    });
+    expect(await screenplay.openFile()).toBe(true);
+    expect(screenplay.openProblem()).toBeNull();
+  });
+
+  test("only one dialog of the system opens", async () => {
+    const screenplay = open();
+    const choice = later<string | null>();
+    screenplay.chooseOpenPath.mockReturnValueOnce(choice.promise);
+    const first = screenplay.openFile();
+    // Also while the last word ends, before the dialog is there.
+    expect(await screenplay.saveAs()).toBe(false);
+    await vi.waitFor(() =>
+      expect(screenplay.chooseOpenPath).toBeCalledTimes(1),
+    );
+    expect(await screenplay.openFile()).toBe(false);
+    expect(await screenplay.startNew()).toBe(false);
+    expect(await screenplay.saveAs()).toBe(false);
+    choice.finish(null);
+    await first;
+    expect(screenplay.chooseOpenPath).toBeCalledTimes(1);
+    expect(screenplay.chooseSavePath).not.toBeCalled();
+  });
+
+  test("a failed save of the last screenplay does not excuse a change in the new file", async () => {
+    const screenplay = open();
+    screenplay.type("Mưa");
+    await screenplay.save();
+    screenplay.type("Bão");
+    screenplay.fileStore.write.mockResolvedValueOnce({
+      status: "failed",
+      reason: "locked",
+    });
+    await screenplay.save();
+    const attempt = screenplay.fileStore.write.mock.calls.at(-1)?.[1] ?? "";
+    screenplay.files.set(OTHER_PATH, fileWith("Gió"));
+    screenplay.ask.mockResolvedValueOnce("dontSave");
+    await screenplay.openFile();
+    expect(screenplay.problem()).toBeNull();
+    screenplay.files.set(OTHER_PATH, attempt);
+    await screenplay.save();
+    expect(screenplay.problem()?.reason).toBe("changedOutside");
+    expect(screenplay.files.get(OTHER_PATH)).toBe(attempt);
+  });
+});
+
+describe("New", () => {
+  test("starts a blank screenplay with an ID of its own, which has no file", async () => {
+    const screenplay = open();
+    screenplay.files.set(OTHER_PATH, fileWith("Bão"));
+    await screenplay.openFile();
+    expect(await screenplay.startNew()).toBe(true);
+    const state = screenplay.documentFile.state.getState();
+    expect(state).toMatchObject({
+      titlePage: { title: "" },
+      pageStyle: DEFAULT_PAGE_STYLE,
+      file: null,
+      saved: null,
+    });
+    expect(state.id).not.toBe(OTHER_ID);
+    expect(screenplay.status()).toBe("none");
+
+    screenplay.type("Gió");
+    await screenplay.save();
+    expect(screenplay.document(PATH).id).toBe(state.id);
+    expect(screenplay.files.get(OTHER_PATH)).toBe(fileWith("Bão"));
+  });
+
+  test("replaces a screenplay without text that was never saved without a question", async () => {
+    const screenplay = open();
+    expect(await screenplay.startNew()).toBe(true);
+    expect(screenplay.ask).not.toHaveBeenCalled();
+  });
+});
+
+describe.each(["startNew", "openFile"] as const)(
+  "unsaved changes at %s",
+  (way) => {
+    /** With changes in PATH that are not saved, and OTHER_PATH to open. */
+    async function withChanges() {
+      const screenplay = open();
+      screenplay.files.set(OTHER_PATH, fileWith("Bão"));
+      screenplay.type("Mưa");
+      await screenplay.save();
+      screenplay.type("Mưa to");
+      const before = screenplay.documentFile.state.getState();
+      const expectNoChange = () => {
+        expect(screenplay.documentFile.state.getState()).toEqual(before);
+        expect(screenplay.editor.load).not.toHaveBeenCalled();
+        expect(screenplay.text()).toBe("Mưa to");
+      };
+      return { screenplay, before, expectNoChange };
+    }
+    const newText = way === "startNew" ? "" : "Bão";
+
+    test("Cancel changes nothing", async () => {
+      const { screenplay, expectNoChange } = await withChanges();
+      expect(await screenplay[way]()).toBe(false);
+      expect(screenplay.ask.mock.calls).toEqual([
+        [{ name: "Mưa Đêm ở Huế", isExpected: true }],
+      ]);
+      expectNoChange();
+      expect(screenplay.textIn(PATH)).toBe("Mưa");
+    });
+
+    test("Don't save goes on and leaves the file as it was", async () => {
+      const { screenplay } = await withChanges();
+      screenplay.ask.mockResolvedValueOnce("dontSave");
+      expect(await screenplay[way]()).toBe(true);
+      expect(screenplay.ask).toHaveBeenCalledTimes(1);
+      expect(screenplay.text()).toBe(newText);
+      expect(screenplay.textIn(PATH)).toBe("Mưa");
+    });
+
+    test("Save writes the changes first, then goes on", async () => {
+      const { screenplay } = await withChanges();
+      screenplay.ask.mockResolvedValueOnce("save");
+      screenplay.editor.load.mockImplementationOnce((elements) => {
+        expect(screenplay.textIn(PATH)).toBe("Mưa to");
+        const text = elements[0]?.content[0]?.text ?? "";
+        screenplay.type(text);
+        return new TypedText(text);
+      });
+      expect(await screenplay[way]()).toBe(true);
+      expect(screenplay.text()).toBe(newText);
+      expect(screenplay.ask).toHaveBeenCalledTimes(1);
+    });
+
+    test("a save that fails keeps the screenplay", async () => {
+      const { screenplay } = await withChanges();
+      screenplay.ask.mockResolvedValueOnce("save");
+      screenplay.fileStore.write.mockResolvedValueOnce({
+        status: "failed",
+        reason: "diskFull",
+      });
+      expect(await screenplay[way]()).toBe(false);
+      expect(screenplay.editor.load).not.toHaveBeenCalled();
+      expect(screenplay.problem()?.reason).toBe("diskFull");
+      expect(screenplay.file()?.path).toBe(PATH);
+      expect(screenplay.status()).toBe("unsaved");
+      // Nothing is stuck.
+      await screenplay.save();
+      expect(screenplay.textIn(PATH)).toBe("Mưa to");
+      expect(await screenplay[way]()).toBe(true);
+    });
+
+    test("a save that finds another change outside keeps the screenplay", async () => {
+      const { screenplay } = await withChanges();
+      screenplay.files.set(PATH, "của người khác");
+      screenplay.ask.mockResolvedValueOnce("save");
+      expect(await screenplay[way]()).toBe(false);
+      expect(screenplay.files.get(PATH)).toBe("của người khác");
+      expect(screenplay.text()).toBe("Mưa to");
+    });
+
+    test("without a file, Save asks for a place, and canceling that keeps the screenplay", async () => {
+      const screenplay = open();
+      screenplay.files.set(OTHER_PATH, fileWith("Bão"));
+      screenplay.type("Gió");
+      screenplay.ask.mockResolvedValue("save");
+      screenplay.chooseSavePath.mockResolvedValueOnce(null);
+      expect(await screenplay[way]()).toBe(false);
+      expect(screenplay.ask).toHaveBeenCalledWith({
+        name: "Chưa đặt tên",
+        isExpected: true,
+      });
+      expect(screenplay.text()).toBe("Gió");
+
+      expect(await screenplay[way]()).toBe(true);
+      expect(screenplay.textIn(PATH)).toBe("Gió");
+      expect(screenplay.text()).toBe(newText);
+    });
+
+    test("text typed after the answer is asked about again", async () => {
+      const { screenplay } = await withChanges();
+      screenplay.ask.mockImplementationOnce(() => {
+        screenplay.editor.waitUntilFree.mockImplementationOnce(() => {
+          screenplay.type("Mưa rất to");
+          return Promise.resolve();
+        });
+        return Promise.resolve("dontSave");
+      });
+      expect(await screenplay[way]()).toBe(false);
+      expect(screenplay.ask).toHaveBeenCalledTimes(2);
+      expect(screenplay.text()).toBe("Mưa rất to");
+    });
+
+    test("the word being composed counts", async () => {
+      const { screenplay } = await withChanges();
+      await screenplay.save();
+      screenplay.editor.endWord.mockImplementation(() => {
+        screenplay.type("Mưa to ở Huế");
+        return Promise.resolve();
+      });
+      screenplay.ask.mockResolvedValueOnce("save");
+      expect(await screenplay[way]()).toBe(true);
+      expect(screenplay.textIn(PATH)).toBe("Mưa to ở Huế");
+    });
+
+    test.each([
+      ["succeeds", { status: "saved", hash: "x" }, 0],
+      ["fails", { status: "failed", reason: "locked" }, 1],
+    ] as const)(
+      "waits for a running save that %s before it decides",
+      async (_name, result, questions) => {
+        const { screenplay } = await withChanges();
+        const write = later<WriteResult>();
+        screenplay.fileStore.write.mockReturnValueOnce(write.promise);
+        const save = screenplay.save();
+        const replaced = screenplay[way]();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        expect(screenplay.ask).not.toHaveBeenCalled();
+        expect(screenplay.editor.load).not.toHaveBeenCalled();
+
+        write.finish(result);
+        await save;
+        expect(await replaced).toBe(questions === 0);
+        expect(screenplay.ask).toHaveBeenCalledTimes(questions);
+        // The end of the old save says nothing about the new screenplay.
+        if (questions === 0) {
+          expect(screenplay.file()?.path).toBe(
+            way === "startNew" ? undefined : OTHER_PATH,
+          );
+        }
+      },
+    );
+
+    test("a save that starts during the question is waited for too", async () => {
+      const { screenplay } = await withChanges();
+      const write = later<WriteResult>();
+      let save: Promise<boolean> | undefined;
+      screenplay.ask.mockImplementationOnce(() => {
+        screenplay.fileStore.write.mockReturnValueOnce(write.promise);
+        save = screenplay.save();
+        return Promise.resolve("dontSave");
+      });
+      const replaced = screenplay[way]();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(screenplay.editor.load).not.toHaveBeenCalled();
+      write.finish({ status: "saved", hash: "x" });
+      await save;
+      expect(await replaced).toBe(true);
+      expect(screenplay.file()?.path).not.toBe(PATH);
+    });
+  },
+);
+
+test("saving onto the file that was chosen to open keeps what was saved", async () => {
+  const screenplay = open();
+  screenplay.files.set(OTHER_PATH, fileWith("Bão"));
+  screenplay.type("Gió");
+  screenplay.ask.mockResolvedValueOnce("save");
+  screenplay.chooseSavePath.mockResolvedValueOnce(
+    screenplay.placeAt(OTHER_PATH),
+  );
+  expect(await screenplay.openFile()).toBe(false);
+  expect(screenplay.text()).toBe("Gió");
+  expect(screenplay.textIn(OTHER_PATH)).toBe("Gió");
+  expect(screenplay.status()).toBe("saved");
+});
+
+test("a file that changes during the question is opened as it is then", async () => {
+  const screenplay = open();
+  screenplay.files.set(OTHER_PATH, fileWith("Bão"));
+  screenplay.type("Gió");
+  screenplay.ask.mockImplementationOnce(() => {
+    screenplay.files.set(OTHER_PATH, fileWith("Bão to"));
+    return Promise.resolve("dontSave");
+  });
+  expect(await screenplay.openFile()).toBe(true);
+  expect(screenplay.text()).toBe("Bão to");
+  screenplay.type("Bão tan");
+  await screenplay.save();
+  expect(screenplay.problem()).toBeNull();
+});
+
+test("a file that was saved while it was being read is not opened with its old text", async () => {
+  const screenplay = open();
+  screenplay.files.set(OTHER_PATH, fileWith("Bão"));
+  const old = await screenplay.memory.read(OTHER_PATH);
+  const reading = later<typeof old>();
+  const read = vi.fn<FileStore["read"]>((path) => screenplay.memory.read(path));
+  read.mockReturnValueOnce(reading.promise);
+  screenplay.fileStore.read = read;
+  const opened = screenplay.openFile();
+  await vi.waitFor(() => expect(read).toHaveBeenCalled());
+
+  screenplay.type("Gió");
+  screenplay.chooseSavePath.mockResolvedValueOnce(
+    screenplay.placeAt(OTHER_PATH),
+  );
+  expect(await screenplay.saveAs()).toBe(true);
+  reading.finish(old);
+  expect(await opened).toBe(false);
+  expect(screenplay.text()).toBe("Gió");
+  expect(screenplay.status()).toBe("saved");
+  await screenplay.save();
+  expect(screenplay.problem()).toBeNull();
+});
+
+test.each(["answers", "fails"])(
+  "a drive that %s too late does not hold up the next file, or replace it",
+  async (end) => {
+    const screenplay = open();
+    screenplay.files.set(OTHER_PATH, fileWith("Bão"));
+    screenplay.files.set(PATH, fileWith("Gió"));
+    const found = await screenplay.memory.read(OTHER_PATH);
+    let finish = () => {};
+    const read = vi.fn<FileStore["read"]>((path) =>
+      screenplay.memory.read(path),
+    );
+    read.mockReturnValueOnce(
+      new Promise((resolve, reject) => {
+        finish = () =>
+          end === "answers" ? resolve(found) : reject(new Error("unavailable"));
+      }),
+    );
+    screenplay.fileStore.read = read;
+    const first = screenplay.openFile();
+    await vi.waitFor(() => expect(read).toHaveBeenCalled());
+
+    screenplay.chooseOpenPath.mockResolvedValueOnce(PATH);
+    expect(await screenplay.openFile()).toBe(true);
+    finish();
+    expect(await first).toBe(false);
+    expect(screenplay.text()).toBe("Gió");
+    expect(screenplay.file()?.path).toBe(PATH);
+    expect(screenplay.openProblem()).toBeNull();
+  },
+);
+
+test("another New or Open during the question does nothing", async () => {
+  const screenplay = open();
+  screenplay.type("Gió");
+  const answer = later<"dontSave">();
+  screenplay.ask.mockReturnValueOnce(answer.promise);
+  const first = screenplay.startNew();
+  await vi.waitFor(() => expect(screenplay.ask).toHaveBeenCalled());
+  expect(await screenplay.openFile()).toBe(false);
+  expect(screenplay.chooseOpenPath).not.toHaveBeenCalled();
+  answer.finish("dontSave");
+  expect(await first).toBe(true);
 });

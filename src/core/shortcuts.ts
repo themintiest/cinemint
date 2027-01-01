@@ -3,13 +3,16 @@ import type { ElementType } from "./element-types";
 /** Linux has the keys of Windows. */
 export type KeyboardPlatform = "windows" | "macos";
 
-export type FixedShortcut = "save" | "saveAs" | "undo" | "redo" | "settings";
+export type FixedShortcut =
+  "new" | "open" | "save" | "saveAs" | "undo" | "redo" | "settings";
 
 /** The shortcuts that the writer cannot change. All keys of a list work. */
 export const FIXED_SHORTCUTS: Readonly<
   Record<KeyboardPlatform, Readonly<Record<FixedShortcut, readonly string[]>>>
 > = {
   windows: {
+    new: ["Ctrl-n"],
+    open: ["Ctrl-o"],
     save: ["Ctrl-s"],
     saveAs: ["Ctrl-Shift-s", "F12"],
     undo: ["Ctrl-z"],
@@ -17,6 +20,8 @@ export const FIXED_SHORTCUTS: Readonly<
     settings: ["Ctrl-,"],
   },
   macos: {
+    new: ["Cmd-n"],
+    open: ["Cmd-o"],
     save: ["Cmd-s"],
     saveAs: ["Cmd-Shift-s"],
     undo: ["Cmd-z"],

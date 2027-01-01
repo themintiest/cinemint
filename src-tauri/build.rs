@@ -2,6 +2,7 @@ fn main() {
     // Lists the app's own commands, so that a window can call only those that
     // its capability names. Without a list, every window may call all of them.
     let commands = tauri_build::AppManifest::new().commands(&[
+        "choose_open_path",
         "choose_save_path",
         "is_same_file",
         "read_settings",

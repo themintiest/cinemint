@@ -23,6 +23,8 @@
   },
   "file": {
     "menu": "File",
+    "new": "New",
+    "open": "Open…",
     "save": "Save",
     "saveAs": "Save as…",
     "type": "Cinemint screenplay"
@@ -34,6 +36,14 @@
   "languageName": "English",
   "missingFont": {
     "message": "This computer does not have {{missing}}, so the screenplay is shown in {{shown}}. The font saved in the file is still {{missing}}.",
+    "close": "Close"
+  },
+  "openProblem": {
+    "damaged": "“{{name}}” was not opened, because it is damaged or not a Cinemint screenplay. Cinemint did not change the file.",
+    "newerVersion": "“{{name}}” was not opened, because a newer version of Cinemint created it. Update Cinemint to open it. The file was not changed.",
+    "noPermission": "“{{name}}” was not opened, because Cinemint may not read it.",
+    "locked": "“{{name}}” was not opened, because another program is using it. Close that program and open the file again.",
+    "unavailable": "“{{name}}” was not opened, because Cinemint could not read it. Check that the file and its drive are still there.",
     "close": "Close"
   },
   "saveProblem": {
@@ -70,6 +80,13 @@
   "typeMenu": {
     "label": "Line type: {{type}}",
     "mixed": "Several types"
+  },
+  "unsavedChanges": {
+    "title": "Save the changes in “{{name}}”?",
+    "message": "If you do not save, the unsaved changes will be lost.",
+    "save": "Save",
+    "dontSave": "Don’t save",
+    "cancel": "Cancel"
   },
   "window": {
     "title": "{{name}} - Cinemint"

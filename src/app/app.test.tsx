@@ -15,6 +15,7 @@ test("before the editor starts, the window has a side bar with File and Settings
   });
   const documentFile = createDocumentFile({
     fileStore: createMemoryFileStore(new Map()),
+    chooseOpenPath: () => Promise.resolve(null),
     chooseSavePath: () => Promise.resolve(null),
     isSameFile: () => Promise.resolve(false),
   });
