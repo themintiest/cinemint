@@ -21,4 +21,5 @@ export interface ScreenplayElement {
   id: string;
   type: ElementType;
   content: TextRun[];
+  pageBreakBefore?: boolean;
 }

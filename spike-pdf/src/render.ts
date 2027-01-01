@@ -59,15 +59,19 @@ export function toDrawing(pages: Page[], page: PageGeometry): Drawing {
   };
 }
 
-export function renderPdf(pages: Page[], page: PageGeometry): string {
+export function renderPdf(
+  pages: Page[],
+  page: PageGeometry,
+  name = "sample",
+): string {
   if (!existsSync(typst))
     throw new Error("Typst is missing. Run `pnpm typst` first.");
   mkdirSync(join(root, "out"), { recursive: true });
   writeFileSync(
-    join(root, "out", "sample.json"),
+    join(root, "out", `${name}.json`),
     JSON.stringify(toDrawing(pages, page)),
   );
-  const pdf = join(root, "out", "sample.pdf");
+  const pdf = join(root, "out", `${name}.pdf`);
   execFileSync(
     typst,
     [
@@ -81,7 +85,7 @@ export function renderPdf(pages: Page[], page: PageGeometry): string {
       ],
       ...[
         "--input",
-        "drawing=/out/sample.json",
+        `drawing=/out/${name}.json`,
         join(root, "src", "page.typ"),
         pdf,
       ],

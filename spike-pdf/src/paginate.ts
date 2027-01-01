@@ -1,4 +1,5 @@
 import type { Block } from "./blocks.ts";
+import type { ElementType } from "./screenplay.ts";
 import type { Line, PlacedText } from "./wrap.ts";
 
 export interface Page {
@@ -7,6 +8,7 @@ export interface Page {
   showNumber: boolean;
   /** The first line says where in the screenplay the page starts. */
   lines: Line[];
+  /** Scene numbers, (MORE) and the repeated name. */
   marginTexts: PlacedText[];
 }
 
@@ -19,50 +21,205 @@ export const countFromOne: PageNumbering = (index) => ({
   showNumber: index > 0,
 });
 
-/**
- * Fills pages from the top. A block that does not fit is cut at the last row of the
- * page. The page-break rules of spec 6.3 are not here yet; they belong in this function.
- *
- * Only `blankRowsBefore` is dropped at the top of a page. Blank lines inside an element
- * and empty elements stay, but empty elements at the end never start a page. An element
- * with only spaces or line breaks is empty too.
- */
+/** One row of a block. A row can hold lines from several columns. */
+interface Row {
+  block: Block;
+  row: number;
+}
+
+/** The rows from `start` up to, but not including, `end`. */
+export interface PageRange {
+  start: number;
+  end: number;
+  /** No break kept every rule of spec 6.3, so the page was filled to the last row. */
+  breaksRules: boolean;
+}
+
+const minimumLines = 2;
+
 export function paginate(
   blocks: Block[],
   linesPerPage: number,
   numbering: PageNumbering = countFromOne,
 ): Page[] {
-  const pages: Page[] = [];
-  let nextRow = linesPerPage;
-  let rowsLeft = rowsUntilLastText(blocks);
+  return placePages(blocks, findPageRanges(blocks, linesPerPage), numbering);
+}
 
-  for (const block of blocks) {
-    const atTop = pages.length === 0 || nextRow >= linesPerPage;
-    if (!atTop) nextRow += block.blankRowsBefore;
+export const toRows = (blocks: Block[]): Row[] =>
+  blocks.flatMap((block) =>
+    Array.from({ length: block.rowCount }, (_, row) => ({ block, row })),
+  );
 
-    let page = pages.at(-1);
-    for (let row = 0; row < block.rowCount; row += 1) {
-      if (page === undefined || nextRow >= linesPerPage) {
-        if (page !== undefined && rowsLeft <= 0) return pages;
-        page = { ...numbering(pages.length), lines: [], marginTexts: [] };
-        pages.push(page);
-        nextRow = 0;
-      }
-      const pageRow = nextRow;
-      const onThisRow = (text: PlacedText): boolean => text.row === row;
-      page.lines.push(
-        ...block.lines.filter(onThisRow).map((l) => ({ ...l, row: pageRow })),
-      );
-      page.marginTexts.push(
-        ...block.marginTexts
-          .filter(onThisRow)
-          .map((text) => ({ ...text, row: pageRow })),
-      );
-      nextRow += 1;
-      rowsLeft -= 1;
-    }
+/** Ends each page at the last place that the page-break rules of spec 6.3 allow. */
+export function findPageRanges(
+  blocks: Block[],
+  linesPerPage: number,
+): PageRange[] {
+  const rows = toRows(blocks);
+  const contentEnd = rowsUntilLastText(blocks);
+  const ranges: PageRange[] = [];
+  let start = 0;
+  while (start < contentEnd) {
+    const range = nextPage(rows, start, contentEnd, linesPerPage);
+    ranges.push(range);
+    start = range.end;
   }
-  return pages;
+  if (rows.length === 0) return ranges;
+
+  // Empty elements at the end fill the last page but never start another one.
+  // OPEN: not even when one of them has a manual page break.
+  let last = ranges.at(-1);
+  if (last === undefined) {
+    last = { start: 0, end: 0, breaksRules: false };
+    ranges.push(last);
+  }
+  while (
+    last.end < rows.length &&
+    (last.end === last.start || !startsPage(rows[last.end])) &&
+    heightOf(rows, last.start, last.end + 1) <= linesPerPage
+  ) {
+    last.end += 1;
+  }
+  return ranges;
+}
+
+function nextPage(
+  rows: Row[],
+  start: number,
+  contentEnd: number,
+  linesPerPage: number,
+): PageRange {
+  let lastAllowed: number | undefined;
+  let lastFitting: number | undefined;
+  for (let end = start + 1; end <= contentEnd; end += 1) {
+    const height = heightOf(rows, start, end);
+    if (height > linesPerPage) break;
+    if (end === contentEnd) return { start, end, breaksRules: false };
+    const isManual = startsPage(rows[end]);
+    const moreHeight = continuationAt(rows, end) ? 1 : 0;
+    if (height + moreHeight <= linesPerPage) {
+      if (isManual) return { start, end, breaksRules: false };
+      lastFitting = end;
+      if (mayBreakBefore(rows, start, end, contentEnd)) lastAllowed = end;
+    }
+    if (isManual) break;
+  }
+  const end = lastAllowed ?? lastFitting;
+  if (end === undefined) throw new Error("The page is too short for a line.");
+  return { start, end, breaksRules: lastAllowed === undefined };
+}
+
+const startsPage = (row: Row | undefined): boolean =>
+  row !== undefined && row.block.manualBreakRows.includes(row.row);
+
+const nameRowCount = (block: Block): number =>
+  block.rowTypes.filter((type) => type === "character").length;
+
+/** The texts to generate if a page ends right before this row. */
+function continuationAt(rows: Row[], index: number): Block["continuation"] {
+  const row = rows[index];
+  return row !== undefined && row.row > 0 && row.row >= nameRowCount(row.block)
+    ? row.block.continuation
+    : undefined;
+}
+
+const blankRowsBefore = (rows: Row[], start: number, index: number): number =>
+  index > start && rows[index]?.row === 0
+    ? (rows[index]?.block.blankRowsBefore ?? 0)
+    : 0;
+
+/** The rows a page uses, without a (MORE) at its end. */
+function heightOf(rows: Row[], start: number, end: number): number {
+  let height =
+    end - start + (continuationAt(rows, start)?.repeatedName.length ?? 0);
+  for (let index = start; index < end; index += 1)
+    height += blankRowsBefore(rows, start, index);
+  return height;
+}
+
+const neverEndsPage = new Set<ElementType>([
+  "sceneHeading",
+  "subheader",
+  "special",
+  "shot",
+  "character",
+  "parenthetical",
+]);
+
+function mayBreakBefore(
+  rows: Row[],
+  start: number,
+  index: number,
+  contentEnd: number,
+): boolean {
+  const above = rows[index - 1];
+  const below = rows[index];
+  if (above === undefined || below === undefined) return true;
+  const typeAbove = above.block.rowTypes[above.row];
+  const typeBelow = below.block.rowTypes[below.row];
+  if (typeAbove === undefined || typeBelow === undefined) return true;
+
+  if (above.block !== below.block) {
+    const betweenHeadings =
+      typeAbove === "sceneHeading" && typeBelow === "sceneHeading";
+    return (
+      betweenHeadings ||
+      (!neverEndsPage.has(typeAbove) && typeBelow !== "transition")
+    );
+  }
+
+  // Inside a block, only Action and the Dialogue of a speech can be cut.
+  if (typeAbove !== "action" && typeAbove !== "dialogue") return false;
+  const blockStart = index - below.row;
+  const firstTextRow = blockStart + nameRowCount(below.block);
+  const nextManualBreak = below.block.manualBreakRows.find(
+    (row) => row > below.row,
+  );
+  const partEnd = Math.min(
+    contentEnd,
+    blockStart + (nextManualBreak ?? below.block.rowCount),
+  );
+  // OPEN: blank lines inside an element count as lines here.
+  return (
+    index - Math.max(start, firstTextRow) >= minimumLines &&
+    partEnd - index >= minimumLines
+  );
+}
+
+/**
+ * Only `blankRowsBefore` is dropped at the top of a page. Blank lines inside an element
+ * and empty elements stay.
+ */
+export function placePages(
+  blocks: Block[],
+  ranges: PageRange[],
+  numbering: PageNumbering = countFromOne,
+): Page[] {
+  const rows = toRows(blocks);
+  const contentEnd = rowsUntilLastText(blocks);
+  return ranges.map(({ start, end }, index) => {
+    const repeatedName = continuationAt(rows, start)?.repeatedName ?? [];
+    const page: Page = {
+      ...numbering(index),
+      lines: [],
+      marginTexts: [...repeatedName],
+    };
+    let pageRow = repeatedName.length;
+    for (let current = start; current < end; current += 1) {
+      const { block, row } = rows[current] as Row;
+      pageRow += blankRowsBefore(rows, start, current);
+      const onPage = <T extends PlacedText>(texts: T[]): T[] =>
+        texts
+          .filter((text) => text.row === row)
+          .map((text) => ({ ...text, row: pageRow }));
+      page.lines.push(...onPage(block.lines));
+      page.marginTexts.push(...onPage(block.marginTexts));
+      pageRow += 1;
+    }
+    const more = end < contentEnd && continuationAt(rows, end)?.more;
+    if (more) page.marginTexts.push({ ...more, row: pageRow });
+    return page;
+  });
 }
 
 /** Counts the rows of all blocks up to the end of the last element that has text. */

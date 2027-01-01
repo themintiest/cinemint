@@ -7,6 +7,8 @@
   "scripts": {
     "typst": "node tools/get-typst.ts",
     "pdf": "node src/main.ts",
+    "export": "node src/export-all.ts",
+    "check:pages": "node checks/check-all.ts",
     "check": "tsc && node --test"
   },
   "dependencies": {
@@ -15,6 +17,7 @@
   "devDependencies": {
     "@types/fontkit": "^2.0.9",
     "@types/node": "^26.6.12",
+    "pdfjs-dist": "^6.5.438",
     "typescript": "~6.0.3"
   }
 }

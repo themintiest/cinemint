@@ -18,6 +18,12 @@ export interface Block {
   lines: Line[];
   /** Generated text beside the lines, such as scene numbers. */
   marginTexts: PlacedText[];
+  /** What each row holds. The page-break rules depend on it. */
+  rowTypes: ElementType[];
+  /** Rows that start a page because the writer asked for it. */
+  manualBreakRows: number[];
+  /** Generated where a page break cuts a speech. Missing if the speech has no name. */
+  continuation?: { more: PlacedText; repeatedName: PlacedText[] };
 }
 
 const belongsToSpeech = (type: ElementType): boolean =>
@@ -42,6 +48,8 @@ export function toBlocks(
             rowCount: 0,
             lines: [],
             marginTexts: [],
+            rowTypes: [],
+            manualBreakRows: [],
           };
     if (!continuesSpeech) blocks.push(block);
 
@@ -59,7 +67,13 @@ export function toBlocks(
         ...sceneNumbers(sceneNumber, block.rowCount, page),
       );
     }
+    if (element.pageBreakBefore) block.manualBreakRows.push(block.rowCount);
+    if (element.type === "character") {
+      const continuation = speechContinuation(element, page);
+      if (continuation) block.continuation = continuation;
+    }
     block.lines.push(...lines);
+    block.rowTypes.push(...lines.map(() => element.type));
     block.rowCount += lines.length;
     speech =
       element.type === "character" || belongsToSpeech(element.type)
@@ -67,6 +81,36 @@ export function toBlocks(
         : undefined;
   }
   return blocks;
+}
+
+function speechContinuation(
+  character: ScreenplayElement,
+  page: PageGeometry,
+): Block["continuation"] {
+  const name = character.content
+    .map((run) => run.text)
+    .join("")
+    .normalize("NFC")
+    .trim();
+  // OPEN: what to repeat when there is no name. For now, nothing is generated.
+  if (name === "") return undefined;
+  const column = elementColumn("character", page);
+  const place = (text: string): PlacedText[] =>
+    wrapElement(
+      character.id,
+      elementCells({ ...character, content: [{ text }] }),
+      0,
+      column,
+      page,
+    );
+  const [more] = place("(MORE)");
+  if (more === undefined) throw new Error("(MORE) has no line.");
+  // OPEN: which spellings count as (CONT'D). For now, any case and both apostrophes.
+  const isContinued = /\(cont['\u2019]d\)$/i.test(name);
+  return {
+    more,
+    repeatedName: place(isContinued ? name : `${name} (CONT'D)`),
+  };
 }
 
 function sceneNumbers(
