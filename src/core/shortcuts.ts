@@ -3,13 +3,10 @@ export type KeyboardPlatform = "windows" | "macos";
 
 export type FixedShortcut = "undo" | "redo";
 
-/**
- * The shortcuts that the writer cannot change. The first key of each list is
- * the usual one on that system, and the others also work.
- */
+/** The shortcuts that the writer cannot change. All keys of a list work. */
 export const FIXED_SHORTCUTS: Readonly<
   Record<KeyboardPlatform, Readonly<Record<FixedShortcut, readonly string[]>>>
 > = {
-  windows: { undo: ["Ctrl-z"], redo: ["Ctrl-y", "Ctrl-Shift-z"] },
+  windows: { undo: ["Ctrl-z"], redo: ["Ctrl-Shift-z"] },
   macos: { undo: ["Cmd-z"], redo: ["Cmd-Shift-z"] },
 };

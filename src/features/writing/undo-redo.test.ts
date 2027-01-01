@@ -494,21 +494,18 @@ describe("keys", () => {
   };
 
   test.each([
-    [
-      "windows",
-      { ctrlKey: true },
-      [{ key: "y" }, { key: "Z", shiftKey: true }],
-    ],
-    ["macos", { metaKey: true }, [{ key: "Z", shiftKey: true }]],
-  ] as const)("on %s", (platform, modifier, redoKeys) => {
-    for (const redoKey of redoKeys) {
-      const writer = typed();
-      press(writer, platform, { key: "z", keyCode: 90, ...modifier });
-      expect(writer.texts).toEqual([""]);
-      const keyCode = redoKey.key.toUpperCase().charCodeAt(0);
-      press(writer, platform, { ...redoKey, keyCode, ...modifier });
-      expect(writer.texts).toEqual(["Mưa"]);
-    }
+    ["windows", { ctrlKey: true }],
+    ["macos", { metaKey: true }],
+  ] as const)("on %s", (platform, modifier) => {
+    const writer = typed();
+    press(writer, platform, { key: "z", keyCode: 90, ...modifier });
+    expect(writer.texts).toEqual([""]);
+    const y = { key: "y", keyCode: 89, ...modifier };
+    expect(press(writer, platform, y)).toBe(false);
+    expect(writer.texts).toEqual([""]);
+    const redoKey = { key: "Z", keyCode: 90, shiftKey: true, ...modifier };
+    press(writer, platform, redoKey);
+    expect(writer.texts).toEqual(["Mưa"]);
   });
 
   // ProseMirror tries a key again without Shift when nothing handles it.
