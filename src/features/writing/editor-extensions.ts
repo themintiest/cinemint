@@ -17,7 +17,7 @@ import {
 import { ELEMENT_NODE } from "./elements-in-document";
 import { pressEnter, pressShiftEnter, pressTab } from "./enter-and-tab";
 import { pastePlainText } from "./paste-plain-text";
-import { insertOverLines, typeOverLines } from "./type-over-lines";
+import { changeOverLines, typeOverLines } from "./type-over-lines";
 import { typeShortcutKeys } from "./type-shortcuts";
 import { undoRedo } from "./undo-redo";
 import { uniqueElementIds } from "./unique-element-ids";
@@ -85,12 +85,12 @@ const Editing = Extension.create({
   addProseMirrorPlugins: () => [
     uniqueElementIds(),
     pastePlainText(),
-    ignoreKeyOfComposition(),
+    ...(KEYBOARD_PLATFORM === "macos" ? [ignoreKeyOfComposition()] : []),
     stopHeldBackspace(),
     new Plugin({
       props: {
         handleTextInput: typeOverLines,
-        handleDOMEvents: { beforeinput: insertOverLines },
+        handleDOMEvents: { beforeinput: changeOverLines },
       },
     }),
     typeShortcutKeys(KEYBOARD_PLATFORM),

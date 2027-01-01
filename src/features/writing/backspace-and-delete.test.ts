@@ -5,7 +5,12 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { ELEMENT_TYPES, type ElementType } from "../../core/element-types";
 import type { ScreenplayElement } from "../../core/screenplay";
-import { baseKeys, pressBackspace, pressDelete } from "./backspace-and-delete";
+import {
+  baseKeys,
+  ignoreKeyOfComposition,
+  pressBackspace,
+  pressDelete,
+} from "./backspace-and-delete";
 import { fromEditorDocument, toEditorContent } from "./conversion";
 import { editorExtensions } from "./editor-extensions";
 import { elementNodes } from "./elements-in-document";
@@ -307,6 +312,15 @@ describe("the key that ended a composition", () => {
     vi.useRealTimers();
   });
 
+  /** The editor has this plugin only on macOS. */
+  const openOnMac = (scene: ScreenplayElement[], place: Place) => {
+    const page = new Page(scene, place);
+    page.state = page.state.reconfigure({
+      plugins: [ignoreKeyOfComposition(), ...extensionManager.plugins],
+    });
+    return page;
+  };
+
   const endComposition = (page: Page, data = "") => {
     for (const plugin of page.state.plugins) {
       plugin.props.handleDOMEvents?.compositionend?.call(plugin, page.view, {
@@ -326,7 +340,7 @@ describe("the key that ended a composition", () => {
       line,
       element("3", "shot"),
     ];
-    const page = new Page(scene, [1, offset]);
+    const page = openOnMac(scene, [1, offset]);
     endComposition(page);
     vi.advanceTimersByTime(10);
     expect(page.press(key)).toBe(true);
@@ -339,7 +353,7 @@ describe("the key that ended a composition", () => {
 
   test("still deletes letters", () => {
     vi.useFakeTimers();
-    const page = new Page([element("1", "dialogue", "ab")], [0, 2]);
+    const page = openOnMac([element("1", "dialogue", "ab")], [0, 2]);
     endComposition(page);
     expect(page.press("Backspace")).toBe(false);
   });
@@ -347,7 +361,7 @@ describe("the key that ended a composition", () => {
   test("joins lines when the composed word stays", () => {
     vi.useFakeTimers();
     const scene = [element("1", "action", "tô"), element("2", "shot", "b")];
-    const page = new Page(scene, [0, 2]);
+    const page = openOnMac(scene, [0, 2]);
     endComposition(page, "tô");
     page.press("Delete");
     expect(page.elements).toEqual([element("1", "action", "tôb")]);
@@ -447,5 +461,64 @@ describe("a selection over several lines", () => {
         expect(page.elements).toEqual(scene);
       }
     });
+  });
+});
+
+describe("an input method that deletes the selection itself", () => {
+  const values = { pageBreakBefore: true };
+  const scene = [
+    element("1", "sceneHeading", "nội bếp", values),
+    element("2", "dialogue", "hai ba"),
+  ];
+
+  /** Deletes between two places, which can be more than what is selected. */
+  const remove = (page: Page, from: Place, to: Place) => {
+    const positionOf = ([index, offset]: Place) =>
+      (elementNodes(page.state.doc)[index]?.position ?? 0) + 1 + offset;
+    const event = {
+      inputType: "deleteContentBackward",
+      data: null,
+      preventDefault: () => undefined,
+      getTargetRanges: () => [
+        {
+          startContainer: null,
+          startOffset: positionOf(from),
+          endContainer: null,
+          endOffset: positionOf(to),
+        },
+      ],
+    } as unknown as InputEvent;
+    const view = {
+      ...page.view,
+      posAtDOM: (_node: unknown, offset: number) => offset,
+    } as unknown as EditorView;
+    return page.state.plugins.some((plugin) =>
+      plugin.props.handleDOMEvents?.beforeinput?.call(plugin, view, event),
+    );
+  };
+
+  test.each<[name: string, from: Place, to: Place, text: string]>([
+    ["only the selection", [0, 5], [1, 2], "nội bi ba"],
+    ["the word before it too", [0, 4], [1, 2], "nội i ba"],
+    ["the words around it too", [0, 4], [1, 3], "nội  ba"],
+  ])("keeps the scene: %s", (_name, from, to, text) => {
+    const page = new Page(scene, [0, 5], [1, 2]);
+    expect(remove(page, from, to)).toBe(true);
+    expect(page.elements).toEqual([element("1", "sceneHeading", text, values)]);
+    expect(page.cursor).toEqual([true, "1", from[1]]);
+    undo(page.state, page.dispatch);
+    expect(page.elements).toEqual(scene);
+  });
+
+  test("keeps the scene also when its only word is written again", () => {
+    const short = [element("1", "sceneHeading", "bếp"), ...scene.slice(1)];
+    const page = new Page(short, [0, 1], [1, 2]);
+    remove(page, [0, 0], [1, 2]);
+    expect(page.elements).toEqual([element("1", "sceneHeading", "i ba")]);
+  });
+
+  test("leaves a selection in one line to the webview", () => {
+    const page = new Page(scene, [0, 1], [0, 3]);
+    expect(remove(page, [0, 0], [0, 3])).toBe(false);
   });
 });

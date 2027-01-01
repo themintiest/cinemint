@@ -24,11 +24,39 @@ export function typeOverLines(
   return true;
 }
 
-/** The same for text without a key press, such as from the emoji panel. */
-export function insertOverLines(view: EditorView, event: InputEvent): boolean {
-  if (event.inputType !== "insertText" || !event.data) return false;
+/**
+ * The same for changes without a key press of ours, such as text from the emoji
+ * panel, or an input method that deletes the selection before it composes.
+ */
+export function changeOverLines(view: EditorView, event: InputEvent): boolean {
+  const { inputType, data } = event;
   const { from, to } = view.state.selection;
-  if (!typeOverLines(view, from, to, event.data)) return false;
-  event.preventDefault();
+  const isChanged =
+    inputType === "insertText" && data
+      ? typeOverLines(view, from, to, data)
+      : inputType.startsWith("delete") && deleteOverLines(view, event);
+  if (isChanged) event.preventDefault();
+  return isChanged;
+}
+
+/**
+ * Deletes a selection of several lines. The input methods of Windows also delete
+ * the start of the word before it, and write it again as part of the new word.
+ * The line still counts as one with text then, and keeps its ID and type.
+ */
+function deleteOverLines(view: EditorView, event: InputEvent): boolean {
+  const { state } = view;
+  const { $from, $to, from, to } = state.selection;
+  const [target] = event.getTargetRanges();
+  if (view.composing || $from.sameParent($to) || !target) return false;
+
+  const start = view.posAtDOM(target.startContainer, target.startOffset);
+  const end = view.posAtDOM(target.endContainer, target.endOffset);
+  const before = from - Math.max($from.start(), Math.min(start, from));
+  const after = Math.min($to.end(), Math.max(end, to)) - to;
+
+  const tr = joinLines(state.tr, from, to);
+  tr.delete(from - before, from + after);
+  view.dispatch(tr.scrollIntoView());
   return true;
 }

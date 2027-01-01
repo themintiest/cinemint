@@ -128,9 +128,10 @@ export function stopHeldBackspace(): Plugin {
 const KEY_OF_COMPOSITION_MS = 200;
 
 /**
- * Ignores the Backspace or Delete that ended a composition. WebKit can report
- * the key after the end, when the line is already empty. Without this, deleting
- * the last letter would also change or join the line.
+ * Ignores the Backspace or Delete that ended a composition. WebKit, on macOS, can
+ * report the key after the end, when the line is already empty. Without this,
+ * deleting the last letter would also change or join the line. WebView2 reports
+ * the key before the end, so there the next key is already a new press.
  */
 export function ignoreKeyOfComposition(): Plugin {
   let endedAt = -Infinity;
