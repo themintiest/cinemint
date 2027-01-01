@@ -9,6 +9,8 @@
     "check:pages": "node checks/check-all.ts",
     "typst": "node tools/get-typst.ts",
     "pdf": "node src/main.ts",
+    "print-fonts": "node tools/get-print-fonts.ts",
+    "print-samples": "node src/print-main.ts",
     "check": "tsc && node --test"
   },
   "dependencies": {

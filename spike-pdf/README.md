@@ -9,6 +9,8 @@ pnpm install --ignore-workspace
 pnpm typst          # downloads Typst 0.15.1 into .typst/, nothing system-wide
 pnpm pdf            # out/sample.pdf, 6 scenes, 5 pages
 pnpm pdf --scenes 122   # about 100 pages
+pnpm print-fonts    # downloads FreeMono and Cousine with their licenses into .fonts/
+pnpm print-samples  # out/print-samples.pdf, 6 pages for paper; see PRINTING.md
 pnpm check          # types and tests
 pnpm export         # the page-break sample: A4 and Letter at 11, 12 and 14pt, about 100 pages each
 pnpm check:pages    # reads those six PDFs back and checks every rule of spec 6.3
@@ -19,3 +21,5 @@ The sample is made up in `src/sample.ts` and is the same on every run. The font 
 The page-break sample is in `src/break-situations.ts`. `checks/` does not use the layout code: it works out every line, row, generated text and page-break rule by itself from the screenplay. It reads the finished PDF with pdf.js (`pdfjs-dist`, Apache-2.0) for the text, the positions and the number of pages. The export also writes `out/<name>.layout.json`, with the element ID, text range and row of each line. The checks compare it with their own lines, and use it for blank lines and blank pages, which a PDF does not show.
 
 `checks/wrong-layouts.test.ts` lays out the same text correctly and wrongly, and shows that each rule is caught; only there is the layout code used. Special cases of the page-break rules are tested in `src/paginate.test.ts`.
+
+The print samples also use Courier New from the Windows fonts folder. It is never copied or committed. FreeMono is GPL-3.0-or-later with an exception for embedding, and Cousine is OFL-1.1.
