@@ -10,7 +10,8 @@ export type StoredSettings = Readonly<Record<string, unknown>>;
 /** A damaged file counts as an empty one. */
 export function parseSettings(content: string): StoredSettings {
   try {
-    const value: unknown = JSON.parse(content);
+    // Some Windows tools start a file with a byte order mark.
+    const value: unknown = JSON.parse(content.replace(/^\uFEFF/, ""));
     if (typeof value === "object" && value !== null && !Array.isArray(value)) {
       return value as StoredSettings;
     }

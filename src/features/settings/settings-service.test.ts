@@ -40,6 +40,11 @@ test("a stored language comes before the default, also beside a bad value", asyn
   expect(languageOf(await openSettings(store, DEFAULTS))).toBe("vi");
 });
 
+test("a byte order mark does not hide the values", async () => {
+  const store = inMemorySettingsStore('\uFEFF{"language": "vi"}');
+  expect(languageOf(await openSettings(store, DEFAULTS))).toBe("vi");
+});
+
 test("nothing is written until the writer changes something", async () => {
   const store = inMemorySettingsStore();
   await openSettings(store, DEFAULTS);

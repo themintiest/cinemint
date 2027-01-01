@@ -18,6 +18,7 @@ import {
   useScreenplayEditor,
 } from "../features/writing";
 import { KEYBOARD_PLATFORM } from "../shared/keyboard";
+import { ignoreHeldKey } from "./ignore-held-key";
 import { onWindowShortcut } from "./window-shortcut";
 
 interface AppProps {
@@ -46,6 +47,7 @@ export function App({ setWindowTitle, settings }: AppProps) {
     setIsSettingsOpen(true);
   }, []);
   const restoreFocus = () => {
+    ignoreHeldKey(window);
     const before = focusBeforeSettings.current;
     const isOutsidePage =
       before instanceof HTMLElement &&

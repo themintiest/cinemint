@@ -51,13 +51,14 @@ export function SettingsDialog({
             language={state.settings.language}
             onChange={(language) => settings.change({ language })}
           />
-          {/* Always there, so that a screen reader notices the new text. */}
-          <p
-            className="mt-4 rounded-md bg-destructive-soft px-3 py-2 text-sm text-destructive empty:hidden"
-            role="status"
-          >
-            {!state.isStored && t("settings.notStored")}
-          </p>
+          {/* Never hidden, so that a screen reader notices the new text. */}
+          <div role="status">
+            {!state.isStored && (
+              <p className="mt-4 rounded-md bg-destructive-soft px-3 py-2 text-sm text-destructive">
+                {t("settings.notStored")}
+              </p>
+            )}
+          </div>
           <Dialog.Close
             aria-label={t("settings.close")}
             className="absolute top-5 right-5 rounded-md p-2 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
