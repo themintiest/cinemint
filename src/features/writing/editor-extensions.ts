@@ -12,6 +12,7 @@ import { type ElementType, isElementType } from "../../core/element-types";
 import type { Mark as MarkName } from "../../core/screenplay";
 import { ELEMENT_NODE } from "./elements-in-document";
 import { pressEnter, pressShiftEnter, pressTab } from "./enter-and-tab";
+import { inlinePastedStyles } from "./inline-pasted-styles";
 import { uniqueElementIds } from "./unique-element-ids";
 
 const Document = Node.create({
@@ -84,6 +85,7 @@ const Editing = Extension.create({
     }),
     new Plugin({
       props: {
+        transformPastedHTML: inlinePastedStyles,
         handleDOMEvents: {
           // The webview has its own formatting, such as Ctrl+U, and its own
           // undo, which knows nothing about types.
