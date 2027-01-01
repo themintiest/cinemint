@@ -26,10 +26,19 @@ export interface SavePathQuestion {
   extension: string;
 }
 
+export interface SavePlace {
+  /** Exactly as the system gives it. */
+  path: string;
+  /** Only for comparing: the same for every path to one file. */
+  realPath: string;
+  /** The file that the writer agreed to replace. `null` when there was none. */
+  hash: string | null;
+}
+
 /**
- * Asks the writer where to save, and to confirm a file that exists. Gives the
- * exact path, or `null` when the writer cancels.
+ * Asks the writer where to save, and to confirm a file that exists. Gives
+ * `null` when the writer cancels.
  */
 export type ChooseSavePath = (
   question: SavePathQuestion,
-) => Promise<string | null>;
+) => Promise<SavePlace | null>;

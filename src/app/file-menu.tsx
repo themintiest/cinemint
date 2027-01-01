@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 
 import { FIXED_SHORTCUTS } from "../core/shortcuts";
 import { KEYBOARD_PLATFORM } from "../shared/keyboard";
+import { TEXT_FIELD } from "../shared/text-field";
 import { ShortcutLabel } from "../shared/ui/shortcut-label";
 
 export type FileCommand = "save" | "saveAs";
@@ -40,7 +41,10 @@ export function FileMenu({ onCommand }: FileMenuProps) {
         >
           <Menu.Popup
             className="max-h-(--available-height) min-w-64 overflow-y-auto rounded-md border border-control bg-card p-1 shadow-page outline-none"
-            finalFocus={() => !hasChosen.current}
+            finalFocus={() =>
+              // A click on the page closes the menu and already has the focus.
+              !hasChosen.current && !document.activeElement?.matches(TEXT_FIELD)
+            }
           >
             {COMMANDS.map((command) => (
               <Menu.Item
@@ -53,7 +57,7 @@ export function FileMenu({ onCommand }: FileMenuProps) {
                 }}
               >
                 {t(`file.${command}`)}
-                <span>
+                <span className="flex">
                   {FIXED_SHORTCUTS[KEYBOARD_PLATFORM][command].map(
                     (shortcut) => (
                       <ShortcutLabel key={shortcut} shortcut={shortcut} />

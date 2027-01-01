@@ -36,12 +36,12 @@
     "close": "Close"
   },
   "saveProblem": {
-    "changedOutside": "Another program changed “{{name}}”, so Cinemint did not overwrite it. The screenplay you have open is not saved. Save it as another file to keep both.",
-    "missing": "“{{name}}” is no longer where it was. The screenplay you have open is not saved. Save it as another file to keep it.",
-    "noPermission": "Cinemint may not write to “{{name}}”. The file or its folder may be read-only. The screenplay you have open is not saved. Save it in another place to keep it.",
-    "diskFull": "There is not enough space on the disk for “{{name}}”. The screenplay you have open is not saved. Free some space, or save it on another disk.",
-    "locked": "Another program is using “{{name}}”. The screenplay you have open is not saved. Close that program and save again, or save it as another file.",
-    "unavailable": "Cinemint could not write to “{{name}}”. The screenplay you have open is not saved. Save it in another place to keep it.",
+    "changedOutside": "Another program changed “{{name}}”, so Cinemint did not overwrite it. Save your screenplay as another file to keep both.",
+    "missing": "“{{name}}” is no longer where it was, so Cinemint did not save it. Save your screenplay as another file.",
+    "noPermission": "“{{name}}” was not saved, because Cinemint may not write there. The file or its folder may be read-only. Save your screenplay in another place.",
+    "diskFull": "“{{name}}” was not saved, because there is not enough space on the disk. Free some space, or save your screenplay on another disk.",
+    "locked": "“{{name}}” was not saved, because another program is using it. Close that program and save again, or save your screenplay as another file.",
+    "unavailable": "“{{name}}” was not saved, because Cinemint could not write there. Save your screenplay in another place.",
     "close": "Close"
   },
   "saveStatus": {

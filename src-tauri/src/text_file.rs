@@ -42,6 +42,28 @@ pub enum WriteResult {
     },
 }
 
+/// A path and what is there now.
+#[derive(Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Place {
+    pub path: String,
+    /// The same for every way to write the path of one file.
+    pub real_path: String,
+    /// `None` when there is no file, or when it cannot be read.
+    pub hash: Option<String>,
+}
+
+/// Gives nothing for a path that cannot be sent as text: a lossy copy would
+/// be another file.
+pub fn look_at(path: &Path) -> Option<Place> {
+    let real_path = real_path(path);
+    Some(Place {
+        path: path.to_str()?.to_owned(),
+        hash: hash_of_file(&real_path).ok().flatten(),
+        real_path: real_path.to_str()?.to_owned(),
+    })
+}
+
 /// The moments of a write at which a test can interfere.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Step {
@@ -395,6 +417,25 @@ mod tests {
         );
         assert_eq!(content, "cũ");
         assert_eq!(names(folder.path()).len(), 1);
+    }
+
+    #[test]
+    fn a_place_says_which_file_it_is_and_what_it_holds() {
+        let folder = folder();
+        let path = folder.path().join(NAME);
+        let empty = look_at(&path).unwrap();
+        assert_eq!(empty.path, path.to_str().unwrap());
+        assert_eq!(empty.hash, None);
+
+        fs::write(&path, "cũ").unwrap();
+        let detour = folder
+            .path()
+            .join("..")
+            .join(folder.path().file_name().unwrap());
+        let other = look_at(&detour.join(NAME)).unwrap();
+        assert_ne!(other.path, empty.path);
+        assert_eq!(other.real_path, empty.real_path);
+        assert_eq!(other.hash, Some(hash("cũ".as_bytes())));
     }
 
     #[test]

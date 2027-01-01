@@ -4,6 +4,7 @@ import type {
   ChooseSavePath,
   FailureReason,
   FileStore,
+  SavePlace,
   WriteResult,
 } from "../../features/document-file/ports";
 
@@ -25,7 +26,7 @@ export const chooseSavePath: ChooseSavePath = ({
   fileType,
   extension,
 }) =>
-  invoke<string | null>("choose_save_path", {
+  invoke<SavePlace | null>("choose_save_path", {
     suggestedName,
     fileType,
     extension,

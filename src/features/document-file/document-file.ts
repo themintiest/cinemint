@@ -13,6 +13,7 @@ import type {
   ChooseSavePath,
   FailureReason,
   FileStore,
+  SavePlace,
   WriteResult,
 } from "./ports";
 import { screenplayName } from "./screenplay-name";
@@ -37,7 +38,12 @@ export interface DocumentFileState {
   titlePage: Readonly<TitlePage>;
   pageStyle: Readonly<PageStyle>;
   /** `null` before the first save. */
-  file: { path: string; name: string; hash: string } | null;
+  file: {
+    path: string;
+    realPath: string;
+    name: string;
+    hash: string;
+  } | null;
   /** What the file holds. `null` when it holds something else, or nothing. */
   saved: DocumentContent | null;
   /** Why the last save failed, until one succeeds or the writer closes it. */
@@ -93,42 +99,41 @@ export function createDocumentFile({
 
   /** Never rejects: whatever goes wrong, the writer must hear of it. */
   async function write(
-    path: string,
+    { path, realPath }: Pick<SavePlace, "path" | "realPath">,
     id: string,
-    content: DocumentContent,
+    readContent: ReadDocumentContent,
     writeText: (text: string) => Promise<WriteResult>,
   ): Promise<WriteResult> {
     const { titlePage, pageStyle } = state.getState();
     const name = screenplayName(path);
-    let result: WriteResult;
     try {
-      const { elements } = content;
-      result = await writeText(
-        toScrx({
+      const content = readContent();
+      const text = toScrx({
+        id,
+        schemaVersion: SCHEMA_VERSION,
+        titlePage,
+        pageStyle,
+        elements: content.elements,
+      });
+      const result = await writeText(text);
+      if (result.status === "saved") {
+        const { hash } = result;
+        state.setState({
           id,
-          schemaVersion: SCHEMA_VERSION,
-          titlePage,
-          pageStyle,
-          elements,
-        }),
-      );
+          file: { path, realPath, name, hash },
+          saved: content,
+          problem: null,
+        });
+      } else {
+        state.setState({ problem: { name, reason: problemReason(result) } });
+      }
+      return result;
     } catch (error) {
       console.error(error);
-      result = { status: "failed", reason: "unavailable" };
+      const reason = "unavailable";
+      state.setState({ problem: { name, reason } });
+      return { status: "failed", reason };
     }
-
-    if (result.status === "saved") {
-      const { hash } = result;
-      state.setState({
-        id,
-        file: { path, name, hash },
-        saved: content,
-        problem: null,
-      });
-    } else {
-      state.setState({ problem: { name, reason: problemReason(result) } });
-    }
-    return result;
   }
 
   async function save(readContent: ReadDocumentContent, names: SaveNames) {
@@ -139,14 +144,10 @@ export function createDocumentFile({
     return inTurn(async () => {
       const { file, id } = state.getState();
       if (!file) return;
-      const result = await write(file.path, id, readContent(), (text) =>
+      const result = await write(file, id, readContent, (text) =>
         fileStore.write(file.path, text, file.hash),
       );
-      const fileMayDiffer =
-        result.status === "conflict" ||
-        (result.status === "failed" && result.reason === "unavailable");
-      // Undoing to what was saved no longer brings back what is in the file.
-      if (fileMayDiffer) state.setState({ saved: null });
+      if (fileMayDiffer(result)) state.setState({ saved: null });
     });
   }
 
@@ -156,9 +157,9 @@ export function createDocumentFile({
     const { titlePage, file } = state.getState();
     const suggestedName =
       suggestedFileName(titlePage.title) || file?.name || names.untitled;
-    let path: string | null;
+    let place: SavePlace | null;
     try {
-      path = await chooseSavePath({
+      place = await chooseSavePath({
         suggestedName: `${suggestedName}.${SCRX_EXTENSION}`,
         fileType: names.fileType,
         extension: SCRX_EXTENSION,
@@ -172,20 +173,36 @@ export function createDocumentFile({
     } finally {
       isChoosing = false;
     }
-    if (path === null) return;
+    if (!place) return;
 
-    const chosenPath = path;
+    const chosen = place;
     return inTurn(async () => {
       const { file, id } = state.getState();
       // A copy is a screenplay of its own. The first file is not a copy.
       const newDocumentId = file ? newId() : id;
-      await write(chosenPath, newDocumentId, readContent(), async (text) => {
-        const result = await fileStore.write(chosenPath, text, null);
-        // The writer has confirmed in the dialog to replace this file.
-        return result.status === "conflict" && result.actualHash !== null
-          ? fileStore.write(chosenPath, text, result.actualHash)
-          : result;
-      });
+      const result = await write(
+        chosen,
+        newDocumentId,
+        readContent,
+        async (text) => {
+          const result = await fileStore.write(chosen.path, text, null);
+          // The writer agreed to replace the file that was there in the dialog,
+          // and no other.
+          return result.status === "conflict" &&
+            result.actualHash !== null &&
+            result.actualHash === chosen.hash
+            ? fileStore.write(chosen.path, text, result.actualHash)
+            : result;
+        },
+      );
+      const isOpenFile = file?.realPath === chosen.realPath;
+      if (
+        result.status !== "saved" &&
+        isOpenFile &&
+        (fileMayDiffer(result) || chosen.hash !== file.hash)
+      ) {
+        state.setState({ saved: null });
+      }
     });
   }
 
@@ -195,6 +212,14 @@ export function createDocumentFile({
     saveAs,
     closeProblem: () => state.setState({ problem: null }),
   };
+}
+
+/** Undoing to what was saved then no longer brings back what the file holds. */
+function fileMayDiffer(result: WriteResult): boolean {
+  return (
+    result.status === "conflict" ||
+    (result.status === "failed" && result.reason === "unavailable")
+  );
 }
 
 function problemReason(

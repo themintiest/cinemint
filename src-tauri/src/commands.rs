@@ -7,7 +7,7 @@ use std::sync::{Mutex, PoisonError};
 use tauri::{Runtime, State, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 
-use crate::text_file::{self, FailureReason, TextFile, WriteResult};
+use crate::text_file::{self, FailureReason, Place, TextFile, WriteResult};
 
 /// The files that the writer chose in a dialog of the system since the app
 /// started. The window can read and write no others.
@@ -30,7 +30,8 @@ impl ChosenFiles {
     }
 }
 
-/// Asks where to save, and asks before choosing a file that exists. Gives
+/// Asks where to save, and asks before choosing a file that exists. Also says
+/// what is there, because that is what the writer agreed to replace. Gives
 /// nothing when the writer cancels.
 #[tauri::command(async)]
 pub fn choose_save_path<R: Runtime>(
@@ -39,7 +40,7 @@ pub fn choose_save_path<R: Runtime>(
     suggested_name: String,
     file_type: String,
     extension: String,
-) -> Result<Option<String>, FailureReason> {
+) -> Result<Option<Place>, FailureReason> {
     let Some(file) = window
         .dialog()
         .file()
@@ -51,10 +52,9 @@ pub fn choose_save_path<R: Runtime>(
         return Ok(None);
     };
     let path = file.into_path().map_err(|_| FailureReason::Unavailable)?;
-    // A lossy copy of the name would be another file.
-    let text = path.to_str().ok_or(FailureReason::Unavailable)?.to_owned();
+    let place = text_file::look_at(&path).ok_or(FailureReason::Unavailable)?;
     chosen.add(path);
-    Ok(Some(text))
+    Ok(Some(place))
 }
 
 #[tauri::command(async)]

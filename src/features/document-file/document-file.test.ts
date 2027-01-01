@@ -10,7 +10,12 @@ import {
   saveStatus,
 } from "./document-file";
 import { createMemoryFileStore } from "./memory-file-store";
-import type { FileStore, SavePathQuestion, WriteResult } from "./ports";
+import type {
+  ChooseSavePath,
+  FileStore,
+  SavePlace,
+  WriteResult,
+} from "./ports";
 
 const PATH = "C:\\Kịch bản\\Mưa Đêm ở Huế.scrx";
 const OTHER_PATH = "C:\\Kịch bản\\Bản hai.scrx";
@@ -40,9 +45,18 @@ function open(stub: Partial<FileStore> = {}) {
     ...memory,
     write: vi.fn<FileStore["write"]>((...args) => store.write(...args)),
   };
-  const chooseSavePath = vi.fn<
-    (question: SavePathQuestion) => Promise<string | null>
-  >(() => Promise.resolve(PATH));
+  /** What the dialog gives when the writer chooses this path. */
+  const placeAt = (path: string): SavePlace => {
+    const content = files.get(path);
+    return {
+      path,
+      realPath: path.toLowerCase(),
+      hash: content === undefined ? null : `hash of ${content}`,
+    };
+  };
+  const chooseSavePath = vi.fn<ChooseSavePath>(() =>
+    Promise.resolve(placeAt(PATH)),
+  );
   const documentFile = createDocumentFile({ fileStore, chooseSavePath });
   let typed = new TypedText("");
 
@@ -51,6 +65,7 @@ function open(stub: Partial<FileStore> = {}) {
     fileStore,
     memory,
     chooseSavePath,
+    placeAt,
     documentFile,
     type: (text: string) => {
       typed = new TypedText(text);
@@ -157,7 +172,9 @@ describe("Save As", () => {
     const { id } = screenplay.document(PATH);
 
     screenplay.type("Mưa to");
-    screenplay.chooseSavePath.mockResolvedValueOnce(OTHER_PATH);
+    screenplay.chooseSavePath.mockResolvedValueOnce(
+      screenplay.placeAt(OTHER_PATH),
+    );
     await screenplay.saveAs();
     const copy = screenplay.document(OTHER_PATH);
     expect(copy.id).not.toBe(id);
@@ -208,6 +225,38 @@ describe("Save As", () => {
     expect(screenplay.status()).toBe("unsaved");
   });
 
+  test("does not replace a file that appears after the dialog", async () => {
+    const screenplay = open();
+    screenplay.type("Mưa");
+    screenplay.chooseSavePath.mockImplementationOnce(() => {
+      const place = screenplay.placeAt(PATH);
+      screenplay.files.set(PATH, "của người khác");
+      return Promise.resolve(place);
+    });
+    await screenplay.saveAs();
+    expect(screenplay.files.get(PATH)).toBe("của người khác");
+    expect(screenplay.problem()?.reason).toBe("changedOutside");
+    expect(screenplay.status()).toBe("unsaved");
+  });
+
+  test("that fails on the open file, which another program changed, leaves it unsaved", async () => {
+    const screenplay = open();
+    screenplay.type("Mưa");
+    await screenplay.save();
+    screenplay.files.set(PATH, "của người khác");
+    screenplay.chooseSavePath.mockResolvedValueOnce({
+      ...screenplay.placeAt(PATH),
+      // Another way to write the same path.
+      path: PATH.toUpperCase(),
+    });
+    screenplay.fileStore.write.mockResolvedValueOnce({
+      status: "failed",
+      reason: "diskFull",
+    });
+    await screenplay.saveAs();
+    expect(screenplay.status()).toBe("unsaved");
+  });
+
   test("changes nothing when the writer cancels", async () => {
     const screenplay = open();
     screenplay.type("Mưa");
@@ -224,7 +273,9 @@ describe("Save As", () => {
     screenplay.type("Mưa");
     await screenplay.save();
     const before = screenplay.documentFile.state.getState();
-    screenplay.chooseSavePath.mockResolvedValueOnce(OTHER_PATH);
+    screenplay.chooseSavePath.mockResolvedValueOnce(
+      screenplay.placeAt(OTHER_PATH),
+    );
     screenplay.fileStore.write.mockResolvedValueOnce({
       status: "failed",
       reason: "diskFull",
@@ -272,7 +323,9 @@ describe("a file that is not as it was", () => {
     screenplay.files.set(PATH, "của người khác");
     screenplay.type("Mưa");
     await screenplay.save();
-    screenplay.chooseSavePath.mockResolvedValueOnce(OTHER_PATH);
+    screenplay.chooseSavePath.mockResolvedValueOnce(
+      screenplay.placeAt(OTHER_PATH),
+    );
     await screenplay.saveAs();
     expect(screenplay.files.get(PATH)).toBe("của người khác");
     expect(screenplay.textIn(OTHER_PATH)).toBe("Mưa");
@@ -328,6 +381,20 @@ describe("a failed write", () => {
     await screenplay.save();
     expect(screenplay.textIn(PATH)).toBe("Mưa to");
     expect(screenplay.status()).toBe("saved");
+  });
+
+  test("content that cannot be read is a failed save too", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const screenplay = open();
+    await screenplay.save();
+    screenplay.type("Mưa");
+    const broken = () => {
+      throw new Error("no editor");
+    };
+    await screenplay.documentFile.save(broken, NAMES);
+    expect(screenplay.problem()?.reason).toBe("unavailable");
+    await screenplay.save();
+    expect(screenplay.textIn(PATH)).toBe("Mưa");
   });
 
   test("a dialog that cannot open is reported, and can be tried again", async () => {
