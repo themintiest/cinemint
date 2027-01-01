@@ -42,7 +42,7 @@ export function endOwnSteps(): Plugin {
  * webview do this in several ways, such as Cut, that are not our commands.
  */
 export function deletesSelection(
-  { selection: { empty, from, to } }: EditorState,
+  { doc, selection: { empty, from, to } }: EditorState,
   tr: Transaction,
 ): boolean {
   return (
@@ -50,6 +50,8 @@ export function deletesSelection(
     tr.docChanged &&
     // An input method can replace the selection while it is composing.
     tr.getMeta("composition") === undefined &&
-    tr.mapping.map(from, -1) === tr.mapping.map(to, 1)
+    // Not the changed positions: the editor can remove or rebuild whole lines.
+    tr.doc.textContent ===
+      doc.textBetween(0, from) + doc.textBetween(to, doc.content.size)
   );
 }

@@ -294,6 +294,32 @@ describe("a command is a step of its own between quick typing", () => {
     expect(writer.texts).toEqual(["", "Gió."]);
   });
 
+  // The editor then deletes more than the selected positions: whole lines.
+  test.each([
+    ["the start of the next line", 1, 0],
+    ["the middle of the next line", 1, 2],
+    ["the end of the last line", 2, 3],
+  ])("cutting from the start of a line to %s", (_name, line, offset) => {
+    const writer = new Writer([
+      element("1", "action"),
+      element("2", "shot", "Gió."),
+      element("3", "dialogue", "Đi."),
+    ]);
+    writer.type("Mưa");
+    writer.select(writer.startOf(0), writer.startOf(line) + offset);
+    const selected = writer.snapshot;
+    writer.cut();
+    const cut = writer.snapshot;
+    writer.type("x");
+
+    writer.run(undo);
+    expect(writer.snapshot).toEqual(cut);
+    writer.run(undo);
+    expect(writer.snapshot).toEqual(selected);
+    writer.run(undo);
+    expect(writer.texts).toEqual(["", "Gió.", "Đi."]);
+  });
+
   test("two commands in a row are two steps", () => {
     const writer = new Writer([element("1", "dialogue", "Đi.")]);
     writer.select(writer.startOf(0) + 3);
@@ -406,6 +432,13 @@ test("nothing happens while an input method is composing", () => {
   expect(writer.run(undo)).toBe(false);
   expect(writer.run(redo)).toBe(false);
   expect(writer.state).toBe(before);
+});
+
+test("typing over a selection is not a deletion", () => {
+  const writer = new Writer([element("1", "action", "Mưa")]);
+  writer.select(writer.startOf(0), writer.startOf(0) + 3);
+  const tr = writer.state.tr.insertText("x");
+  expect(deletesSelection(writer.state, tr)).toBe(false);
 });
 
 test("replacing a selection while composing is not a command", () => {
