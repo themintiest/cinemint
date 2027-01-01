@@ -35,7 +35,8 @@ export async function openSettings(
     settings: validSettings(stored, defaults),
     isStored: true,
   };
-  let changed: SettingsChanges = {};
+  /** The changes that are not in the file yet. */
+  let unstored: SettingsChanges = {};
   let writing = Promise.resolve();
   const listeners = new Set<() => void>();
 
@@ -51,11 +52,16 @@ export async function openSettings(
       return () => listeners.delete(listener);
     },
     change(changes) {
-      changed = mergeChanges(changed, changes);
+      unstored = mergeChanges(unstored, changes);
       setState({ ...state, settings: mergeChanges(state.settings, changes) });
       // One at a time, so that the last change is the one that stays.
       writing = writing.then(async () => {
-        const isStored = await storeChanges(store, () => changed);
+        const storing = unstored;
+        // Another running copy of the app can change the file later, so what is
+        // stored is not written again.
+        unstored = {};
+        const isStored = await storeChanges(store, storing);
+        if (!isStored) unstored = mergeChanges(storing, unstored);
         setState({ ...state, isStored });
       });
     },
@@ -68,14 +74,14 @@ export async function openSettings(
  */
 async function storeChanges(
   store: SettingsStore,
-  latestChanges: () => SettingsChanges,
+  changes: SettingsChanges,
 ): Promise<boolean> {
   const file = await store.read();
   // Writing now could remove settings that only cannot be read at the moment.
   if (file.status === "failed") return false;
   const stored = file.status === "read" ? parseSettings(file.content) : {};
   const result = await store.write(
-    formatSettings(withChanges(stored, latestChanges())),
+    formatSettings(withChanges(stored, changes)),
   );
   return result.status === "saved";
 }

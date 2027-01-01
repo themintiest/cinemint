@@ -272,3 +272,33 @@ test("a duplicate that fell back does not return when the other one changes", as
     shortcutsOf(settings),
   );
 });
+
+test("when two running copies choose the same key, the last choice stays", async () => {
+  const store = inMemorySettingsStore();
+  const first = await openSettings(store, DEFAULTS);
+  const second = await openSettings(store, DEFAULTS);
+  first.change({ typeShortcuts: { subheader: "1" } });
+  await settle();
+  second.change({ typeShortcuts: { shot: "1" } });
+  await settle();
+  expect(shortcutsOf(await openSettings(store, DEFAULTS))).toEqual({
+    ...DEFAULT_TYPE_SHORTCUTS,
+    shot: "1",
+  });
+});
+
+test("a stored change is not written again over a newer one", async () => {
+  const store = inMemorySettingsStore();
+  const first = await openSettings(store, DEFAULTS);
+  const second = await openSettings(store, DEFAULTS);
+  first.change({ typeShortcuts: { shot: "1" } });
+  await settle();
+  second.change({ typeShortcuts: { shot: "2" } });
+  await settle();
+  first.change({ language: "vi" });
+  await settle();
+  expect(await contentOf(store)).toEqual({
+    language: "vi",
+    typeShortcuts: { shot: "2" },
+  });
+});

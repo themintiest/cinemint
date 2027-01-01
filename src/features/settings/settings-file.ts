@@ -100,18 +100,23 @@ export function withChanges(
 /**
  * Only the keys that differ from their default, so that the others follow a
  * default that changes in a later version. Bad keys go, because a duplicate
- * could become valid through the change.
+ * could become valid through the change. So do keys that a change now takes:
+ * another running copy of the app can have stored them.
  */
 function storedTypeShortcuts(
   stored: StoredSettings,
   changes: Partial<TypeShortcuts>,
 ): StoredSettings | undefined {
   const next = { ...validTypeShortcuts(stored, KEYBOARD_PLATFORM), ...changes };
+  const taken = Object.values(changes);
   const keys: Record<string, unknown> = { ...stored };
   for (const type of TYPES_WITH_SHORTCUT) {
     const key = next[type];
+    const isLeftOut =
+      key === DEFAULT_TYPE_SHORTCUTS[type] ||
+      (!changes[type] && taken.includes(key));
     // JSON leaves out a value that is undefined.
-    keys[type] = key === DEFAULT_TYPE_SHORTCUTS[type] ? undefined : key;
+    keys[type] = isLeftOut ? undefined : key;
   }
   const isEmpty = Object.values(keys).every((key) => key === undefined);
   return isEmpty ? undefined : keys;

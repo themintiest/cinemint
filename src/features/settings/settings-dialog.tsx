@@ -42,14 +42,22 @@ export function SettingsDialog({
           onMouseDown={(event) => event.preventDefault()}
         />
         <Dialog.Popup
-          className="fixed top-1/2 left-1/2 z-50 max-h-[calc(100vh-2rem)] w-112 max-w-[calc(100vw-2rem)] -translate-1/2 overflow-y-auto rounded-lg bg-card p-6 shadow-page outline-none"
+          className="fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100vh-2rem)] w-112 max-w-[calc(100vw-2rem)] -translate-1/2 flex-col rounded-lg bg-card shadow-page outline-none"
           // The app puts the focus back where it was.
           finalFocus={false}
         >
-          <Dialog.Title className="mb-4 text-lg font-semibold">
+          <Dialog.Title className="px-6 pt-6 pb-3 text-lg font-semibold">
             {t("settings.title")}
           </Dialog.Title>
-          <div className="flex flex-col gap-6">
+          {/* Never hidden, so that a screen reader notices the new text. */}
+          <div role="status">
+            {!state.isStored && (
+              <p className="mx-6 mb-4 rounded-md bg-destructive-soft px-3 py-2 text-sm text-destructive">
+                {t("settings.notStored")}
+              </p>
+            )}
+          </div>
+          <div className="flex min-h-0 flex-col gap-6 overflow-y-auto px-6 pt-1 pb-6">
             <LanguageSetting
               language={state.settings.language}
               onChange={(language) => settings.change({ language })}
@@ -59,14 +67,6 @@ export function SettingsDialog({
               typeShortcuts={state.settings.typeShortcuts}
             />
             <FixedShortcutList />
-          </div>
-          {/* Never hidden, so that a screen reader notices the new text. */}
-          <div role="status">
-            {!state.isStored && (
-              <p className="mt-4 rounded-md bg-destructive-soft px-3 py-2 text-sm text-destructive">
-                {t("settings.notStored")}
-              </p>
-            )}
           </div>
           <Dialog.Close
             aria-label={t("settings.close")}

@@ -20,10 +20,11 @@ const shown = (key: string) => (IS_MAC ? `⌘${key}` : `Ctrl+${key}`);
 let root: Root;
 let container: HTMLElement;
 let settings: SettingsService;
+let store: ReturnType<typeof inMemorySettingsStore>;
 
 const screenplay = page.getByRole("textbox");
 const dialog = page.getByRole("dialog");
-const message = dialog.getByRole("status").first();
+const message = dialog.getByRole("status").last();
 const change = (type: string) =>
   dialog.getByRole("button", { name: new RegExp(`^${type}:`) });
 /** Waits until an element contains a text. */
@@ -54,7 +55,11 @@ async function choose(name: string, key: string) {
 beforeEach(async () => {
   container = document.createElement("div");
   document.body.append(container);
-  settings = await openSettings(inMemorySettingsStore(), { language: "en" });
+  store = inMemorySettingsStore();
+  settings = await openSettings(
+    { read: () => store.read(), write: (content) => store.write(content) },
+    { language: "en" },
+  );
   const documentFile = createDocumentFile({
     fileStore: createMemoryFileStore(new Map()),
     chooseSavePath: () => Promise.resolve(null),
@@ -75,9 +80,10 @@ beforeEach(async () => {
   await expect.poll(lines).toEqual(["sceneHeading: Mưa"]);
 });
 
-afterEach(() => {
+afterEach(async () => {
   root.unmount();
   container.remove();
+  await page.viewport(1200, 800);
 });
 
 test("a digit chosen for a type works at once, in the same editor", async () => {
@@ -207,4 +213,18 @@ test("only the fixed shortcuts that work are listed", async () => {
           "SettingsCtrl+,",
         ],
   );
+});
+
+test("in a low window, the warning and Close stay visible", async () => {
+  await page.viewport(1200, 400);
+  store.write = () => Promise.resolve({ status: "failed" });
+  await openDialog();
+  const close = dialog.getByRole("button", { name: "Close" });
+  for (const name of ["Scene Heading", "Shot"]) {
+    await choose(name, name === "Shot" ? "1" : "2");
+    await expect
+      .element(dialog.getByText(/^This change could not be saved/))
+      .toBeInViewport({ ratio: 1 });
+    await expect.element(close).toBeInViewport({ ratio: 1 });
+  }
 });
