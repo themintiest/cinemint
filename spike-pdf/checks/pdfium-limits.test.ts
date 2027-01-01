@@ -155,7 +155,9 @@ test("the accepted cases, as texts", () => {
   assert.ok(accepts(["xe-", "lửa"], ["xe\ufffelửa"]));
   assert.ok(accepts(["a-", "b-", "c"], ["a\ufffeb\ufffec"]));
   assert.ok(accepts(["a   b  c"], ["a b c"]));
-  assert.ok(accepts(["1 INT. NHÀ 1"], ["1 INT. NHÀ", "1"]));
+  assert.ok(
+    accepts(["1 INT. NHÀ 1"], ["1 INT. NHÀ", "1"], { widthUsed: 0.49 }),
+  );
   assert.ok(accepts(["a\u00a0b"], ["a b"]));
 });
 
@@ -177,7 +179,7 @@ const similar: Record<string, Parameters<typeof accepts>> = {
   "a scene number on a page with wide lines": [
     ["1 INT. NHÀ 1"],
     ["1 INT. NHÀ", "1"],
-    { widthUsed: 0.8 },
+    { widthUsed: 0.5 },
   ],
   "a scene number of two digits": [["12 INT. NHÀ 12"], ["12 INT. NHÀ", "12"]],
   "a lost scene number": [["1 INT. NHÀ 1"], ["1 INT. NHÀ"]],

@@ -108,12 +108,13 @@ function findAccepted(
     };
 
   // PDFium guesses whether a page with little text in its width is written downwards.
+  // Measured: the number moved up to 48% of the width, and never from 50%.
   const number = / (\d)$/.exec(text)?.[1];
   if (
     number !== undefined &&
     text.startsWith(`${number} `) &&
     page &&
-    page.widthUsed < 0.8 &&
+    page.widthUsed < 0.5 &&
     line === text.slice(0, -2) &&
     copied[1] === number
   )

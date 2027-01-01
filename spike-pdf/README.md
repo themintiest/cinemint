@@ -29,7 +29,7 @@ PDFium copies four more things wrongly although the PDF is right, and spec 6.4 a
 
 - A hyphen right after a letter at the end of a line becomes U+FFFE, and the next line is joined to it, if that line starts with a letter or digit. So interrupted speech such as `Không phải-` is joined to the next name. With `--`, before a Parenthetical, or at the end of a page, nothing is lost.
 - Several spaces in a row become one.
-- Where the text of a page covers little of its width, a right scene number of one digit gets a line of its own.
+- Where the text covers less than half of the width between the first and the last letter on a page, a right scene number of one digit gets a line of its own.
 - In Courier New, a non-breaking space can become a normal one. The font has one glyph for both, and PDFium does not use the `ActualText` with which the PDF tells them apart.
 
 Known limits of the checks. They can reject a correct PDF, but never hide a wrong one:
