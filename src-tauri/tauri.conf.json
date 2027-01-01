@@ -44,6 +44,10 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
+    "resources": {
+      "../assets/fonts/cinemint-mono/OFL.txt": "licenses/cinemint-mono/OFL.txt",
+      "../assets/fonts/cinemint-mono/FONTLOG.txt": "licenses/cinemint-mono/FONTLOG.txt"
+    },
     "macOS": { "minimumSystemVersion": "15.0", "signingIdentity": "-" }
   }
 }

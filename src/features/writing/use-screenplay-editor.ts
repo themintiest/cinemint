@@ -2,22 +2,29 @@ import { type Editor, useEditor } from "@tiptap/react";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import type { PageStyle } from "../../core/page-style";
 import type { ScreenplayElement } from "../../core/screenplay";
 import { toEditorContent } from "./conversion";
 import { editorExtensions } from "./editor-extensions";
+import { createLineBreaks } from "./line-breaks";
 
 /** Creates the editor that owns the elements while the writer types. */
 export function useScreenplayEditor(
   initialElements: readonly ScreenplayElement[],
+  pageStyle: PageStyle,
 ): Editor | null {
   const { t } = useTranslation();
   const label = t("screenplay.text");
   const [content] = useState(() => toEditorContent(initialElements));
+  const [extensions] = useState(() => [
+    ...editorExtensions,
+    createLineBreaks(pageStyle),
+  ]);
   const editorProps = useMemo(
     () => ({
       attributes: {
         class:
-          "screenplay-page mx-auto min-h-[297mm] w-[210mm] bg-card py-[1in] shadow-page outline-none selection:bg-accent-strong",
+          "screenplay-page mx-auto bg-card shadow-page outline-none selection:bg-accent-strong",
         "aria-label": label,
         "aria-multiline": "true",
         // The webview must not correct what the writer types.
@@ -30,7 +37,7 @@ export function useScreenplayEditor(
   );
 
   return useEditor({
-    extensions: editorExtensions,
+    extensions,
     content,
     editorProps,
     autofocus: "start",

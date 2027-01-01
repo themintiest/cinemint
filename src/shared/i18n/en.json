@@ -21,6 +21,10 @@
     "special": "Special",
     "shot": "Shot"
   },
+  "missingFont": {
+    "message": "This computer does not have {{missing}}, so the screenplay is shown in {{shown}}. The font saved in the file is still {{missing}}.",
+    "close": "Close"
+  },
   "screenplay": {
     "untitled": "Untitled screenplay",
     "text": "Screenplay content"

@@ -50,6 +50,7 @@ test.each([
   ["primary-foreground", "primary", TEXT],
   ["primary-foreground", "primary-hover", TEXT],
   ["destructive", "destructive-soft", TEXT],
+  ["notice-foreground", "notice", TEXT],
   ["ring", "card", OUTLINE],
   ["ring", "chrome", OUTLINE],
   ["ring", "background", OUTLINE],
