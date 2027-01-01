@@ -58,31 +58,58 @@ export function validSettings(
   };
 }
 
+/** The values to change. Of the shortcuts, only those that change. */
+export interface SettingsChanges extends Partial<
+  Omit<Settings, "typeShortcuts">
+> {
+  typeShortcuts?: Partial<TypeShortcuts>;
+}
+
+/** Changes the settings, or adds changes to earlier ones. */
+export function mergeChanges<T extends SettingsChanges>(
+  earlier: T,
+  changes: SettingsChanges,
+): T {
+  const { typeShortcuts } = changes;
+  return {
+    ...earlier,
+    ...changes,
+    ...(typeShortcuts && {
+      typeShortcuts: { ...earlier.typeShortcuts, ...typeShortcuts },
+    }),
+  };
+}
+
 /** Adds changes to the content of the file, and keeps everything else in it. */
 export function withChanges(
   stored: StoredSettings,
-  { typeShortcuts, ...changes }: Partial<Settings>,
+  { typeShortcuts, ...changes }: SettingsChanges,
 ): StoredSettings {
   const next = { ...stored, ...changes };
   return typeShortcuts
     ? {
         ...next,
-        typeShortcuts: storedTypeShortcuts(stored.typeShortcuts, typeShortcuts),
+        typeShortcuts: storedTypeShortcuts(
+          asGroup(stored.typeShortcuts),
+          typeShortcuts,
+        ),
       }
     : next;
 }
 
 /**
  * Only the keys that differ from their default, so that the others follow a
- * default that changes in a later version.
+ * default that changes in a later version. Bad keys go, because a duplicate
+ * could become valid through the change.
  */
 function storedTypeShortcuts(
-  stored: unknown,
-  typeShortcuts: TypeShortcuts,
+  stored: StoredSettings,
+  changes: Partial<TypeShortcuts>,
 ): StoredSettings | undefined {
-  const keys: Record<string, unknown> = { ...asGroup(stored) };
+  const next = { ...validTypeShortcuts(stored, KEYBOARD_PLATFORM), ...changes };
+  const keys: Record<string, unknown> = { ...stored };
   for (const type of TYPES_WITH_SHORTCUT) {
-    const key = typeShortcuts[type];
+    const key = next[type];
     // JSON leaves out a value that is undefined.
     keys[type] = key === DEFAULT_TYPE_SHORTCUTS[type] ? undefined : key;
   }

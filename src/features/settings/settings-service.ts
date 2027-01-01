@@ -1,8 +1,10 @@
 import type { SettingsStore } from "./ports";
 import {
   formatSettings,
+  mergeChanges,
   parseSettings,
   type Settings,
+  type SettingsChanges,
   type SystemDefaults,
   validSettings,
   withChanges,
@@ -19,7 +21,7 @@ export interface SettingsService {
   /** Returns a function that ends the subscription. */
   subscribe: (listener: () => void) => () => void;
   /** Applies at once. Storing follows, and can fail. */
-  change: (changes: Partial<Settings>) => void;
+  change: (changes: SettingsChanges) => void;
 }
 
 /** Without a file that can be read, the app starts with the defaults. */
@@ -33,7 +35,7 @@ export async function openSettings(
     settings: validSettings(stored, defaults),
     isStored: true,
   };
-  let changed: Partial<Settings> = {};
+  let changed: SettingsChanges = {};
   let writing = Promise.resolve();
   const listeners = new Set<() => void>();
 
@@ -49,8 +51,8 @@ export async function openSettings(
       return () => listeners.delete(listener);
     },
     change(changes) {
-      changed = { ...changed, ...changes };
-      setState({ ...state, settings: { ...state.settings, ...changes } });
+      changed = mergeChanges(changed, changes);
+      setState({ ...state, settings: mergeChanges(state.settings, changes) });
       // One at a time, so that the last change is the one that stays.
       writing = writing.then(async () => {
         const isStored = await storeChanges(store, () => changed);
@@ -66,7 +68,7 @@ export async function openSettings(
  */
 async function storeChanges(
   store: SettingsStore,
-  latestChanges: () => Partial<Settings>,
+  latestChanges: () => SettingsChanges,
 ): Promise<boolean> {
   const file = await store.read();
   // Writing now could remove settings that only cannot be read at the moment.

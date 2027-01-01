@@ -160,8 +160,9 @@ test("Esc, Tab and a click elsewhere end the recording, and only then Esc closes
   (change("Shot").element() as HTMLElement).focus();
   await type("{Enter>5/}");
   await expect.element(waiting).toBeVisible();
-  await type("{Escape}");
+  await type("{Escape>5/}");
   await expect.element(waiting).not.toBeInTheDocument();
+  await new Promise((resolve) => setTimeout(resolve, 300));
   await expect.element(dialog).toBeVisible();
   await expect.element(change("Shot")).toHaveFocus();
 

@@ -19,7 +19,8 @@ import { useShortcutText } from "../../shared/ui/shortcut-label";
 
 interface TypeShortcutSettingsProps {
   typeShortcuts: TypeShortcuts;
-  onChange: (typeShortcuts: TypeShortcuts) => void;
+  /** Gets only the keys that change. */
+  onChange: (changes: Partial<TypeShortcuts>) => void;
 }
 
 interface Recording {
@@ -64,7 +65,11 @@ export function TypeShortcutSettings({
   };
 
   const onKeyDown = (event: KeyboardEvent, type: TypeWithShortcut) => {
-    if (recording?.type !== type) return;
+    if (recording?.type !== type) {
+      // Esc that ended the recording, still held down, would close the dialog.
+      if (event.key === "Escape" && event.repeat) event.stopPropagation();
+      return;
+    }
     const isPlain = !event.ctrlKey && !event.metaKey && !event.altKey;
     // Tab goes to the next button, which ends the recording.
     if (event.key === "Tab" && isPlain) return;
@@ -103,7 +108,7 @@ export function TypeShortcutSettings({
     }
     setRecording(null);
     if (key !== typeShortcuts[type]) {
-      onChange({ ...typeShortcuts, [type]: key });
+      onChange({ [type]: key });
     }
   };
 

@@ -242,3 +242,33 @@ test("another change leaves the stored shortcuts as they are", async () => {
   await settle();
   expect(await contentOf(store)).toEqual({ language: "vi", typeShortcuts });
 });
+
+test("two running copies of the app keep the shortcuts of each other", async () => {
+  const store = inMemorySettingsStore();
+  const first = await openSettings(store, DEFAULTS);
+  const second = await openSettings(store, DEFAULTS);
+  first.change({ typeShortcuts: { shot: "1" } });
+  await settle();
+  second.change({ typeShortcuts: { special: "2" } });
+  second.change({ typeShortcuts: { subheader: "3" } });
+  await settle();
+  expect(await contentOf(store)).toEqual({
+    typeShortcuts: { shot: "1", special: "2", subheader: "3" },
+  });
+});
+
+test("a duplicate that fell back does not return when the other one changes", async () => {
+  const store = inMemorySettingsStore(
+    '{"typeShortcuts": {"subheader": "1", "special": "1"}}',
+  );
+  const settings = await openSettings(store, DEFAULTS);
+  settings.change({ typeShortcuts: { subheader: "2" } });
+  await settle();
+  expect(shortcutsOf(settings)).toEqual({
+    ...DEFAULT_TYPE_SHORTCUTS,
+    subheader: "2",
+  });
+  expect(shortcutsOf(await openSettings(store, DEFAULTS))).toEqual(
+    shortcutsOf(settings),
+  );
+});
