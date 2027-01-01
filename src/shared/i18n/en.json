@@ -33,6 +33,10 @@
     "untitled": "Untitled screenplay",
     "text": "Screenplay content"
   },
+  "shortcut": {
+    "windows": "Ctrl+{{key}}",
+    "macos": "⌘{{key}}"
+  },
   "typeMenu": {
     "label": "Line type: {{type}}",
     "mixed": "Several types"

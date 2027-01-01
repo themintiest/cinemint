@@ -5,7 +5,9 @@ import { useRef } from "react";
 import { useTranslation } from "react-i18next";
 
 import { ELEMENT_TYPES, type ElementType } from "../../core/element-types";
+import { TYPE_SHORTCUTS } from "../../core/shortcuts";
 import { selectedElementType, setElementType } from "./set-element-type";
+import { KEYBOARD_PLATFORM } from "./window-keys";
 
 /** Shows the type of the selected elements, and changes it. */
 export function ElementTypeMenu({ editor }: { editor: Editor }) {
@@ -60,7 +62,7 @@ export function ElementTypeMenu({ editor }: { editor: Editor }) {
               {ELEMENT_TYPES.map((type) => (
                 <Menu.RadioItem
                   key={type}
-                  className="grid cursor-default grid-cols-[1rem_1fr] items-center gap-x-2 rounded-sm px-2 py-1.5 text-sm outline-none select-none data-highlighted:bg-accent"
+                  className="grid cursor-default grid-cols-[1rem_1fr_auto] items-center gap-x-2 rounded-sm px-2 py-1.5 text-sm outline-none select-none data-highlighted:bg-accent"
                   closeOnClick
                   label={t(`elementType.${type}`)}
                   onClick={() => choose(type)}
@@ -72,7 +74,8 @@ export function ElementTypeMenu({ editor }: { editor: Editor }) {
                   <span className="col-start-2">
                     {t(`elementType.${type}`)}
                   </span>
-                  <span className="col-start-2 text-xs text-muted-foreground empty:hidden">
+                  <ShortcutLabel letter={TYPE_SHORTCUTS[type]} />
+                  <span className="col-span-2 col-start-2 text-xs text-muted-foreground empty:hidden">
                     {t(`elementDescription.${type}`)}
                   </span>
                 </Menu.RadioItem>
@@ -82,5 +85,15 @@ export function ElementTypeMenu({ editor }: { editor: Editor }) {
         </Menu.Positioner>
       </Menu.Portal>
     </Menu.Root>
+  );
+}
+
+function ShortcutLabel({ letter }: { letter: string | undefined }) {
+  const { t } = useTranslation();
+  if (!letter) return null;
+  return (
+    <kbd className="pl-4 font-sans text-xs text-muted-foreground">
+      {t(`shortcut.${KEYBOARD_PLATFORM}`, { key: letter.toUpperCase() })}
+    </kbd>
   );
 }

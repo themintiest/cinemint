@@ -1,3 +1,5 @@
+import type { ElementType } from "./element-types";
+
 /** Linux has the keys of Windows. */
 export type KeyboardPlatform = "windows" | "macos";
 
@@ -9,4 +11,16 @@ export const FIXED_SHORTCUTS: Readonly<
 > = {
   windows: { undo: ["Ctrl-z"], redo: ["Ctrl-Shift-z"] },
   macos: { undo: ["Cmd-z"], redo: ["Cmd-Shift-z"] },
+};
+
+/**
+ * The letter that starts a line of each type, together with Ctrl or Cmd. Enter
+ * and Tab reach the other types easily.
+ */
+export const TYPE_SHORTCUTS: Readonly<Partial<Record<ElementType, string>>> = {
+  sceneHeading: "e",
+  subheader: "l",
+  transition: "t",
+  special: "k",
+  shot: "g",
 };
