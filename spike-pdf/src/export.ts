@@ -1,8 +1,9 @@
+import { rmSync } from "node:fs";
 import { toBlocks } from "./blocks.ts";
 import { readFont, type FontFiles } from "./font.ts";
 import { pageGeometry, type PageSize } from "./page-geometry.ts";
 import { findPageRanges, placePages } from "./paginate.ts";
-import { renderPdf } from "./render.ts";
+import { pdfPath, renderPdf } from "./render.ts";
 import type { ScreenplayElement } from "./screenplay.ts";
 
 export interface Exported {
@@ -14,7 +15,7 @@ export interface Exported {
   typstSeconds: number;
 }
 
-/** From the screenplay to a finished PDF. Nothing is written if the font is refused. */
+/** From the screenplay to a finished PDF. If the font is refused, no PDF is left. */
 export function exportPdf(
   screenplay: ScreenplayElement[],
   fontFiles: FontFiles,
@@ -23,6 +24,7 @@ export function exportPdf(
   name: string,
 ): Exported {
   const startedAt = performance.now();
+  rmSync(pdfPath(name), { force: true });
   const font = readFont(fontFiles);
   const page = pageGeometry(paper, size, font.characterWidthEm);
   const blocks = toBlocks(screenplay, page);

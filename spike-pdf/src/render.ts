@@ -74,6 +74,9 @@ export const toLayout = (pages: Page[]) =>
     })),
   );
 
+export const pdfPath = (name: string): string =>
+  join(root, "out", `${name}.pdf`);
+
 export function renderPdf(
   pages: Page[],
   page: PageGeometry,
@@ -89,7 +92,7 @@ export function renderPdf(
     join(root, "out", `${name}.layout.json`),
     JSON.stringify(toLayout(pages)),
   );
-  const pdf = join(root, "out", `${name}.pdf`);
+  const pdf = pdfPath(name);
   rmSync(pdf, { force: true });
   const { status, stderr, error } = spawnSync(
     typst,

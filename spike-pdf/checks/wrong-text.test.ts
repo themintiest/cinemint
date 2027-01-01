@@ -125,19 +125,51 @@ for (const fontFiles of [courierNew, cinemintMono]) {
     });
 }
 
-// Not missing text, but a difference from the page. It is reported, not accepted.
-test("PDFium moves a scene number of one digit if all lines of the page are short", async () => {
-  const short: ScreenplayElement[] = [
-    { id: "0", type: "sceneHeading", content: [{ text: "Int. Nhà" }] },
-    { id: "1", type: "action", content: [{ text: "Mưa.\nGió." }] },
-  ];
-  for (const fontFiles of [courierNew, cinemintMono]) {
-    const { pdf } = exportPdf(short, fontFiles, "A4", 12, name);
-    assert.deepEqual(await readWithPdfium(pdf), [
-      "1 INT. NHÀ\r\n1\r\nMưa.\r\nGió.",
-    ]);
-  }
-});
+// What PDFium copies wrongly although the PDF is right, as pdf.js confirms. Only the owner
+// can accept these, so the comparison has to report them. The sample has none of them.
+const wrongInPdfium: [string, ScreenplayElement["type"], string, string[]][] = [
+  [
+    "a hyphen after a word at the end of a line, with the line break",
+    "action",
+    "Cánh cửa gỗ khép lại sau lưng người đàn bà.\nKhông phải-\nMưa.",
+    ["Cánh cửa gỗ khép lại sau lưng người đàn bà.", "Không phải\ufffeMưa."],
+  ],
+  [
+    "the second of two spaces",
+    "action",
+    "Mưa.  Gió.",
+    ["Mưa. Gió."],
+  ],
+  [
+    "the place of a scene number of one digit where all lines are short",
+    "sceneHeading",
+    "Int. Nhà\nSân",
+    ["1 INT. NHÀ", "1", "SÂN"],
+  ],
+];
+for (const fontFiles of [courierNew, cinemintMono])
+  for (const [what, type, text, copied] of wrongInPdfium)
+    test(`${fontFiles.family}: PDFium loses ${what}`, async () => {
+      const element = { id: "0", type, content: [{ text }] };
+      const { pdf } = exportPdf([element], fontFiles, "A4", 12, name);
+      const { problems, expected, found } = checkPages(
+        [element],
+        await readPdf(pdf),
+        toLayout(
+          paginate(
+            toBlocks([element], pageGeometry("A4", 12, 0.6)),
+            pageGeometry("A4", 12, 0.6).linesPerPage,
+          ),
+        ),
+        "A4",
+        12,
+        fontFiles.family,
+      );
+      assert.deepEqual(problems, []);
+      const pages = await readWithPdfium(pdf);
+      assert.deepEqual(pages, [copied.join("\r\n")]);
+      assert.equal(compareText(expected, pages, found).problems.length, 1);
+    });
 
 test("only a line that repeats the one above may be missing", () => {
   const row = (line: number, text: string) => ({ row: line, x: 108, text });
@@ -253,7 +285,9 @@ test("a font that forbids embedding stops the export", () => {
     [0x0100, /noSubsetting/],
     [0x0200, /bitmapOnly/],
   ] as const) {
-    rmSync(join(out, `${name}.pdf`), { force: true });
+    // The PDF of an earlier export must be gone too.
+    writeFileSync(path, original);
+    assert.ok(existsSync(run()));
     forbid(fsType);
     assert.throws(run, reason);
     assert.ok(!existsSync(join(out, `${name}.pdf`)));

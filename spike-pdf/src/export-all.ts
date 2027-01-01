@@ -1,6 +1,6 @@
 // Exports the page-break sample in both fonts, on both papers, at the three sizes of
 // spike B.
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { breakSample } from "./break-situations.ts";
 import { exportPdf } from "./export.ts";
@@ -13,6 +13,9 @@ const saveScreenplay = (name: string): void =>
   writeFileSync(join(out, name), JSON.stringify(screenplay));
 // Saved again at the end, to check that the export changes nothing in it.
 saveScreenplay("screenplay-before.json");
+// If the export stops, `pnpm check:pages` must not find the PDFs of an earlier one.
+for (const file of readdirSync(out))
+  if (/^(Courier-New|Cinemint-Mono)-.*\.pdf$/.test(file)) rmSync(join(out, file));
 
 for (const font of [courierNew, cinemintMono]) {
   for (const paper of ["A4", "Letter"] as const) {
