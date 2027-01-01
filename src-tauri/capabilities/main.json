@@ -3,5 +3,9 @@
   "identifier": "main",
   "description": "What the main window may ask Tauri to do.",
   "windows": ["main"],
-  "permissions": ["core:window:allow-set-title"]
+  "permissions": [
+    "allow-read-settings",
+    "allow-write-settings",
+    "core:window:allow-set-title"
+  ]
 }

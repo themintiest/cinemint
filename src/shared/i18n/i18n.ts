@@ -12,9 +12,11 @@ export const resources = {
 
 export type Language = keyof typeof resources;
 
+export const LANGUAGES = Object.keys(resources) as Language[];
+
 const FALLBACK: Language = "en";
 
-function isLanguage(value: string): value is Language {
+export function isLanguage(value: string): value is Language {
   return Object.hasOwn(resources, value);
 }
 

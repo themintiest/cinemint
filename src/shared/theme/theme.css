@@ -18,6 +18,7 @@
   --palette-lemon: #ffe58a;
   --palette-lemon-deep: #ffbf47;
   --palette-shade: rgba(12, 58, 46, 0.16);
+  --palette-veil: rgba(12, 58, 46, 0.45);
 }
 
 /*
@@ -55,6 +56,8 @@
   --color-notice: var(--palette-mint-900);
   --color-notice-foreground: var(--palette-mint-100);
   --color-shadow: var(--palette-shade);
+  /* Behind a dialog. */
+  --color-overlay: var(--palette-veil);
 
   --shadow-page: 0 2px 14px var(--color-shadow);
 }

@@ -2,16 +2,8 @@ import { keydownHandler } from "@tiptap/pm/keymap";
 import { type Command, Plugin } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 
-import type { KeyboardPlatform } from "../../core/shortcuts";
+import { POPUP } from "../../shared/keyboard";
 import { TEXT_FIELD } from "../../shared/text-field";
-
-export const KEYBOARD_PLATFORM: KeyboardPlatform = /Mac/.test(
-  navigator.platform,
-)
-  ? "macos"
-  : "windows";
-
-const POPUP = '[role="menu"], [role="dialog"]';
 
 /**
  * Keys that work in the whole window, for example after a click beside the

@@ -6,8 +6,8 @@ import { useTranslation } from "react-i18next";
 
 import { ELEMENT_TYPES, type ElementType } from "../../core/element-types";
 import { TYPE_SHORTCUTS } from "../../core/shortcuts";
+import { KEYBOARD_PLATFORM } from "../../shared/keyboard";
 import { selectedElementType, setElementType } from "./set-element-type";
-import { KEYBOARD_PLATFORM } from "./window-keys";
 
 /** Shows the type of the selected elements, and changes it. */
 export function ElementTypeMenu({ editor }: { editor: Editor }) {
