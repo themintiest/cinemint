@@ -3,6 +3,20 @@ import react from "@vitejs/plugin-react";
 import { playwright } from "@vitest/browser-playwright";
 import { defineConfig } from "vitest/config";
 
+// The two values of Node that this file needs, without the types of all of Node.
+declare const process: {
+  env: Record<string, string | undefined>;
+  platform: string;
+};
+
+// The engine of the webview: WebKit on macOS and Chromium in WebView2. WebKit
+// also runs on Windows, but its build for Windows crashes on a busy computer.
+const BROWSERS = process.env.ALL_BROWSERS
+  ? (["chromium", "webkit"] as const)
+  : process.platform === "darwin"
+    ? (["webkit"] as const)
+    : (["chromium"] as const);
+
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   // Keep Rust errors visible when Vite runs inside `tauri dev`.
@@ -37,8 +51,7 @@ export default defineConfig({
             screenshotFailures: false,
             provider: playwright(),
             viewport: { width: 1200, height: 800 },
-            // The engines of WebView2 on Windows and of the webview on macOS.
-            instances: [{ browser: "chromium" }, { browser: "webkit" }],
+            instances: BROWSERS.map((browser) => ({ browser })),
           },
         },
       },

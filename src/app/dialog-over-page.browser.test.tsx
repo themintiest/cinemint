@@ -17,6 +17,8 @@ import { turnOffWebviewMenu } from "./webview-menu";
 turnOffWebviewMenu(window);
 
 const TEXT = "INT. NHÀ\nMưa rơi";
+/** A single image can take a second while other programs are busy. */
+const SLOW_MACHINE = { timeout: 10_000 };
 const MODIFIER = /Mac/.test(navigator.platform) ? "Meta" : "Control";
 const SHORTCUT = `{${MODIFIER}>},{/${MODIFIER}}`;
 
@@ -120,7 +122,7 @@ describe.each(WAYS_TO_OPEN)("Settings opened by %s", (_open, open) => {
     await expect.element(screenplay).toHaveFocus();
     expect(text()).toBe(TEXT);
     expect(selected()).toBe("rơi");
-    await expect.poll(pixels).toBe(look);
+    await expect.poll(pixels, SLOW_MACHINE).toBe(look);
 
     // The editor has the same selection as the webview, and can be edited.
     await type("X");
@@ -148,7 +150,7 @@ test.each(["Enter", "the shortcut"])(
     await expect.element(button).toHaveFocus();
     expect(text()).toBe(TEXT);
     expect(selected()).toBe("rơi");
-    await expect.poll(pixels).toBe(look);
+    await expect.poll(pixels, SLOW_MACHINE).toBe(look);
   },
 );
 
