@@ -2,7 +2,12 @@ import type { JSONContent } from "@tiptap/core";
 import type { Node } from "@tiptap/pm/model";
 
 import type { ElementType } from "../../core/element-types";
-import type { Mark, ScreenplayElement, TextRun } from "../../core/screenplay";
+import type {
+  ElementValues,
+  Mark,
+  ScreenplayElement,
+  TextRun,
+} from "../../core/screenplay";
 import { ELEMENT_NODE, elementNodes } from "./elements-in-document";
 
 export function toEditorContent(
@@ -12,12 +17,7 @@ export function toEditorContent(
     type: "doc",
     content: elements.map((element) => ({
       type: ELEMENT_NODE,
-      attrs: {
-        id: element.id,
-        elementType: element.type,
-        centered: element.centered ?? false,
-        pageBreakBefore: element.pageBreakBefore ?? false,
-      },
+      attrs: toEditorAttributes(element),
       content: element.content
         // The editor does not accept a run without text.
         .filter(({ text }) => text !== "")
@@ -31,16 +31,29 @@ export function toEditorContent(
 }
 
 export function fromEditorDocument(doc: Node): ScreenplayElement[] {
-  return elementNodes(doc).map(({ node }) => {
-    const element: ScreenplayElement = {
-      id: node.attrs.id as string,
-      type: node.attrs.elementType as ElementType,
-      content: node.children.map(toTextRun),
-    };
-    if (node.attrs.centered) element.centered = true;
-    if (node.attrs.pageBreakBefore) element.pageBreakBefore = true;
-    return element;
-  });
+  return elementNodes(doc).map(({ node }) => ({
+    ...elementValues(node),
+    content: node.children.map(toTextRun),
+  }));
+}
+
+export function toEditorAttributes(values: ElementValues) {
+  return {
+    id: values.id,
+    elementType: values.type,
+    centered: values.centered ?? false,
+    pageBreakBefore: values.pageBreakBefore ?? false,
+  };
+}
+
+export function elementValues(node: Node): ElementValues {
+  const values: ElementValues = {
+    id: node.attrs.id as string,
+    type: node.attrs.elementType as ElementType,
+  };
+  if (node.attrs.centered) values.centered = true;
+  if (node.attrs.pageBreakBefore) values.pageBreakBefore = true;
+  return values;
 }
 
 function toTextRun(node: Node): TextRun {

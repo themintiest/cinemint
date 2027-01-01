@@ -1,0 +1,81 @@
+import { type Command, TextSelection } from "@tiptap/pm/state";
+
+import { KEY_RULES, typeAfterEnterOnEmpty } from "../../core/enter-and-tab";
+import { newId } from "../../core/new-id";
+import { splitElement } from "../../core/split-element";
+import { elementValues, toEditorAttributes } from "./conversion";
+import { selectedElementNodes } from "./elements-in-document";
+import { changeElementType } from "./set-element-type";
+
+// Each command makes one transaction, and leaves the key alone while an input
+// method is composing, because a change could lose the letters being composed.
+
+/** Splits a line with text, and changes the type of an empty one. */
+export const pressEnter: Command = (state, dispatch, view) => {
+  if (view?.composing) return false;
+
+  const tr = state.tr.deleteSelection();
+  const [line] = selectedElementNodes(tr.selection);
+  if (!line) return false;
+
+  const { node, position } = line;
+  const values = elementValues(node);
+  const size = node.content.size;
+  if (size === 0) {
+    changeElementType(tr, line, typeAfterEnterOnEmpty(values.type));
+  } else {
+    const cursor = tr.selection.from;
+    const offset = cursor - position - 1;
+    const place = offset === 0 ? "start" : offset === size ? "end" : "middle";
+    const [first, second] = splitElement(values, place, newId());
+    tr.split(cursor, 1, [
+      { type: node.type, attrs: toEditorAttributes(second) },
+    ]);
+    const attributes = toEditorAttributes(first);
+    if (!node.hasMarkup(node.type, attributes)) {
+      tr.setNodeMarkup(position, null, attributes);
+    }
+  }
+  if (tr.docChanged) dispatch?.(tr.scrollIntoView());
+  return true;
+};
+
+/**
+ * Changes the type of an empty line, and adds a new one after a line with text.
+ * With several lines selected, that is the last of them; nothing is deleted.
+ */
+export const pressTab: Command = (state, dispatch, view) => {
+  if (view?.composing) return false;
+
+  const line = selectedElementNodes(state.selection).at(-1);
+  if (!line) return false;
+
+  const tr = state.tr;
+  const { node, position } = line;
+  const type = KEY_RULES[elementValues(node).type].tab;
+  let target = position;
+  if (node.content.size === 0) {
+    changeElementType(tr, line, type);
+  } else {
+    target += node.nodeSize;
+    const attributes = toEditorAttributes({ id: newId(), type });
+    tr.insert(target, node.type.create(attributes));
+  }
+  tr.setSelection(TextSelection.create(tr.doc, target + 1));
+  dispatch?.(tr.scrollIntoView());
+  return true;
+};
+
+/** Adds a line break inside the element, in the types that allow one. */
+export const pressShiftEnter: Command = (state, dispatch, view) => {
+  if (view?.composing) return false;
+
+  const tr = state.tr.deleteSelection();
+  const [line] = selectedElementNodes(tr.selection);
+  if (!line) return false;
+
+  if (KEY_RULES[elementValues(line.node).type].shiftEnterBreaksLine) {
+    dispatch?.(tr.insertText("\n").scrollIntoView());
+  }
+  return true;
+};

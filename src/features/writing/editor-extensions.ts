@@ -1,5 +1,5 @@
 import { Extension, type Extensions, Mark, Node } from "@tiptap/core";
-import { baseKeymap, splitBlockAs } from "@tiptap/pm/commands";
+import { baseKeymap } from "@tiptap/pm/commands";
 import { keymap } from "@tiptap/pm/keymap";
 import {
   type Command,
@@ -11,6 +11,7 @@ import {
 import { type ElementType, isElementType } from "../../core/element-types";
 import type { Mark as MarkName } from "../../core/screenplay";
 import { ELEMENT_NODE } from "./elements-in-document";
+import { pressEnter, pressShiftEnter, pressTab } from "./enter-and-tab";
 import { uniqueElementIds } from "./unique-element-ids";
 
 const Document = Node.create({
@@ -61,11 +62,6 @@ function createMark(name: MarkName, tag: string) {
   });
 }
 
-export const splitElement = splitBlockAs(({ type, attrs }) => ({
-  type,
-  attrs: { ...attrs, id: null, pageBreakBefore: false },
-}));
-
 // ProseMirror's own version also selects the document around the elements, so
 // deleting everything would replace the first element instead of emptying it.
 export const selectAllText: Command = ({ doc, tr }, dispatch) => {
@@ -79,7 +75,13 @@ const Editing = Extension.create({
   name: "editing",
   addProseMirrorPlugins: () => [
     uniqueElementIds(),
-    keymap({ ...baseKeymap, Enter: splitElement, "Mod-a": selectAllText }),
+    keymap({
+      ...baseKeymap,
+      Enter: pressEnter,
+      "Shift-Enter": pressShiftEnter,
+      Tab: pressTab,
+      "Mod-a": selectAllText,
+    }),
     new Plugin({
       props: {
         handleDOMEvents: {
