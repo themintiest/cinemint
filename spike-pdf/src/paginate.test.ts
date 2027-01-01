@@ -1,4 +1,4 @@
-// Cases that spec 6.3 leaves open, with the temporary choice, and cases no rule can keep.
+// Special cases of spec 6.3, and cases where no page end keeps the rules.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { toBlocks } from "./blocks.ts";
@@ -69,15 +69,31 @@ test("a manual page break in a speech adds (MORE) and the repeated name", () => 
   ]);
 });
 
-test("a manual page break right after the name does the same", () => {
+test("a manual page break right after the name generates nothing", () => {
   const { pages } = layOut(["character", "Lan"], ["dialogue", "a", "new page"]);
   assert.deepEqual(pages, [
-    ["LAN", "(MORE)"],
-    ["LAN (CONT'D)", "a"],
+    ["LAN"],
+    ["a"],
   ]);
 });
 
-test("a manual page break in a speech on a full page leaves a short page", () => {
+test("a speech that starts on the page after its name is continued as usual", () => {
+  const { pages, broken } = layOut(
+    ["character", "Lan"],
+    ["dialogue", "a\n".repeat(79) + "a", "new page"],
+  );
+  assert.deepEqual(
+    pages.map((page) => [page[0], page.at(-1), page.length]),
+    [
+      ["LAN", "LAN", 1],
+      ["a", "(MORE)", 58],
+      ["LAN (CONT'D)", "a", 24],
+    ],
+  );
+  assert.deepEqual(broken, []);
+});
+
+test("a manual page break in a speech on a full page leaves out only (MORE)", () => {
   const { pages } = layOut(
     ["character", "Lan"],
     ["dialogue", "a\n".repeat(56) + "a"],
@@ -85,8 +101,10 @@ test("a manual page break in a speech on a full page leaves a short page", () =>
   );
   assert.deepEqual(
     pages.map(({ length }) => length),
-    [57, 4, 2],
+    [58, 2],
   );
+  assert.ok(!pages.flat().includes("(MORE)"));
+  assert.equal(pages[1]?.[0], "LAN (CONT'D)");
 });
 
 test("an empty element may separate a Scene Heading from the end of the page", () => {
@@ -107,11 +125,49 @@ test("speech without a name is cut without generated text", () => {
   }
 });
 
-test("a chain of Shots longer than a page fills the page", () => {
+test("a page may end between any two Shots, Subheaders and Specials", () => {
+  const types = ["shot", "subheader", "special"] as const;
+  for (const first of types)
+    for (const second of types) {
+      // The first one is on line 57, so the second has no room.
+      const { pages, broken } = layOut(fill(55), [first, "b"], [second, "c"]);
+      assert.deepEqual(pages[1], ["C"]);
+      assert.deepEqual(broken, []);
+    }
+});
+
+test("the last Shot in a row stays with what follows it", () => {
+  for (const next of ["action", "sceneHeading", "character"] as const) {
+    const { pages } = layOut(
+      fill(53),
+      ["special", "b"],
+      ["shot", "c"],
+      [next, "d"],
+    );
+    assert.equal(pages[0]?.at(-1), "B");
+    assert.equal(pages[1]?.[0], "C");
+  }
+});
+
+test("a Scene Heading stays with the Shot after it", () => {
+  const { pages } = layOut(
+    fill(53),
+    ["sceneHeading", "b"],
+    ["shot", "c"],
+    ["shot", "d"],
+    fill(2),
+  );
+  // Line 55 and 57: the page may end after the first Shot.
+  assert.equal(pages[0]?.filter((text) => text === "C").length, 1);
+  const moved = layOut(fill(55), ["sceneHeading", "b"], ["shot", "c"], fill(2));
+  assert.equal(moved.pages[0]?.length, 55);
+});
+
+test("a montage longer than a page keeps the rules", () => {
   const shots = Array.from({ length: 40 }, (): Draft => ["shot", "b"]);
   const { pages, broken } = layOut(...shots, fill(2));
   assert.equal(pages[0]?.length, 29);
-  assert.deepEqual(broken, [0]);
+  assert.deepEqual(broken, []);
 });
 
 test("a name longer than a page is cut and loses nothing", () => {

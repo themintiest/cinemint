@@ -13,7 +13,7 @@ import {
   toRows,
   type Page,
 } from "../src/paginate.ts";
-import { renderPdf } from "../src/render.ts";
+import { renderPdf, toLayout } from "../src/render.ts";
 import type { ElementType, ScreenplayElement } from "../src/screenplay.ts";
 import {
   checkPages,
@@ -45,10 +45,19 @@ async function check(
   drafts: Draft[],
   pages: Page[],
   geometry = a4,
+  layoutPages = pages,
 ): Promise<Report> {
   const pdf = renderPdf(pages, geometry, pdfName);
-  files.push(pdf, pdf.replace(/pdf$/, "json"));
-  const report = checkPages(toElements(drafts), await readPdf(pdf), "A4", 12);
+  files.push(
+    ...["pdf", "json", "layout.json"].map((end) => pdf.replace(/pdf$/, end)),
+  );
+  const report = checkPages(
+    toElements(drafts),
+    await readPdf(pdf),
+    toLayout(layoutPages),
+    "A4",
+    12,
+  );
   checkTable(report, "A4", 12);
   return report;
 }
@@ -93,6 +102,20 @@ function fails(
   });
 }
 
+/** The layout is correct here, but the PDF does not show it. */
+function failsInPdf(
+  rule: Rule,
+  name: string,
+  drafts: Draft[],
+  change: (pages: Page[]) => Page[],
+): void {
+  test(`${rule}: ${name}, only in the PDF`, async () => {
+    const pages = paginate(toBlocks(toElements(drafts), a4), capacity);
+    const found = problemsOf(await check(drafts, change(pages), a4, pages));
+    assert.ok(found.includes(rule), `found only: ${found.join(", ")}`);
+  });
+}
+
 /** An Action of exactly this many lines. */
 const linesOfText = (count: number, word = "Mưa"): string =>
   Array.from({ length: count }, (_, index) => `${word} ${index + 1}.`).join(
@@ -101,7 +124,56 @@ const linesOfText = (count: number, word = "Mưa"): string =>
 const fill = (count: number): Draft => ["action", linesOfText(count)];
 const body = (page: Page | undefined): Page["lines"] => page?.lines ?? [];
 
+/** The speech uses the whole page, and a manual page break cuts it there. */
+const fullPageSpeech: Draft[] = [
+  ["character", "Lan (V.O.)"],
+  ["dialogue", linesOfText(57)],
+  ["dialogue", "Dạ.", "new page"],
+];
+const breakAfterName: Draft[] = [
+  ["character", "Lan"],
+  ["dialogue", linesOfText(3), "new page"],
+];
+const montage: Draft[] = [
+  fill(3),
+  ...Array.from({ length: 70 }, (_, index): Draft => [
+    (["shot", "subheader", "special"] as const)[index % 3] ?? "shot",
+    `Cảnh ${index + 1}`,
+  ]),
+  fill(3),
+];
+
 const unusual: [string, Draft[]][] = [
+  ["a manual page break in a speech on a full page", fullPageSpeech],
+  ["a manual page break right after the name", breakAfterName],
+  ["a montage longer than a page", montage],
+  [
+    "line breaks after the last text that reach a new page",
+    [fill(50), ["action", `a${"\n".repeat(20)}`]],
+  ],
+  [
+    "a last speech whose line breaks reach a new page",
+    [fill(50), ["character", "Lan"], ["dialogue", `a${"\n".repeat(20)}`]],
+  ],
+  [
+    "line breaks after the last text, then empty elements",
+    [fill(50), ["action", `a${"\n".repeat(20)}`], ["action", ""]],
+  ],
+  [
+    "a screenplay without text",
+    [
+      ["sceneHeading", ""],
+      ["action", ""],
+    ],
+  ],
+  [
+    "spaces that do not break, at the ends of a line",
+    [["action", "\u00a0Mưa.\u00a0"], ["action", `${"a".repeat(56)}\u00a0 b`]],
+  ],
+  [
+    "capitals that are longer than the typed letter",
+    [["sceneHeading", `Straße ${"ß".repeat(60)} x`], fill(2)],
+  ],
   [
     "a blank page between manual page breaks",
     [
@@ -169,6 +241,30 @@ for (const type of ["subheader", "special", "shot"] as const) {
     ({ endingAt }) => endingAt(57),
   );
 }
+fails(
+  "Scene Heading ends a page",
+  "before a Shot",
+  [fill(56), ["sceneHeading", "Int. Nhà"], ["shot", "Cận cảnh"], fill(3)],
+  ({ endingAt }) => endingAt(57),
+);
+fails(
+  "Subheader, Special or Shot ends a page",
+  "between the two lines of a Shot",
+  [fill(56), ["shot", `Cận cảnh ${"tay ".repeat(20)}`], ["shot", "b"], fill(3)],
+  ({ endingAt }) => endingAt(57),
+);
+fails(
+  "Subheader, Special or Shot ends a page",
+  "the last one of a row",
+  [fill(54), ["shot", "a"], ["special", "b"], fill(3)],
+  ({ endingAt }) => endingAt(56),
+);
+fails(
+  "page ends too early",
+  "Shots in a row are kept together",
+  [fill(40), ["shot", "a"], ["special", "b"], ["subheader", "c"], fill(40)],
+  ({ endingAt }) => endingAt(40),
+);
 const speech = (lines: number, name = "Lan (V.O.)"): Draft[] => [
   ["character", name],
   ["dialogue", linesOfText(lines)],
@@ -323,6 +419,60 @@ fails(
         : [text],
     ),
 );
+const addText = (
+  pages: Page[],
+  on: number,
+  row: number,
+  text: string,
+): Page[] =>
+  pages.map((page, index) =>
+    index === on
+      ? {
+          ...page,
+          lines: page.lines.map((line) =>
+            row === 0 ? { ...line, row: line.row + 1 } : line,
+          ),
+          marginTexts: [
+            ...page.marginTexts,
+            {
+              row,
+              xUnits: toBlocks(toElements([["character", "a"]]), a4)[0]
+                ?.lines[0]?.xUnits as number,
+              characterCount: text.length,
+              spans: [{ text, marks: [] }],
+            },
+          ],
+        }
+      : page,
+  );
+fails("(MORE)", "right after the name", breakAfterName, ({ pages }) =>
+  addText(pages, 0, 1, "(MORE)"),
+);
+fails(
+  "repeated name",
+  "after a manual page break right after the name",
+  breakAfterName,
+  ({ pages }) => addText(pages, 1, 0, "LAN (CONT'D)"),
+);
+fails(
+  "(MORE)",
+  "below a full page before a manual page break",
+  fullPageSpeech,
+  ({ pages }) => addText(pages, 0, capacity, "(MORE)"),
+);
+fails(
+  "page ends too early",
+  "a short page makes room for (MORE) before a manual page break",
+  fullPageSpeech,
+  ({ endingAt }) => endingAt(56, 58),
+);
+fails(
+  "repeated name",
+  "left out with (MORE) on a full page",
+  fullPageSpeech,
+  ({ pages }) =>
+    changeMargin(pages, (text) => (isRepeatedName(text) ? [] : [text])),
+);
 test("generated text is never stored: (MORE) or a changed screenplay", () => {
   const stored = JSON.stringify(toElements(cutSpeech));
   assert.equal(checkStored(stored, stored).length, 0);
@@ -347,6 +497,25 @@ fails(
   "moved before the Scene Heading above it",
   [fill(5), ["sceneHeading", "Int. Nhà"], ["action", "Mưa.", "new page"]],
   ({ endingAt }) => endingAt(5),
+);
+
+const manualBreak: Draft[] = [fill(5), ["action", "Mưa.", "new page"]];
+const blankPage: Page = {
+  number: "2",
+  showNumber: true,
+  lines: [],
+  marginTexts: [],
+};
+const withBlankPage = ([first, second]: Page[]): Page[] => [
+  first as Page,
+  blankPage,
+  { ...(second as Page), number: "3" },
+];
+fails(
+  "page ends too early",
+  "an extra blank page before a manual page break",
+  manualBreak,
+  ({ pages }) => withBlankPage(pages),
 );
 
 // ---- Lines, positions and style ----
@@ -580,7 +749,74 @@ fails(
   "blank lines",
   "an empty element takes no space",
   [fill(2), ["action", ""], fill(2)],
-  instead([fill(2), fill(2)]),
+  ({ blocks }) =>
+    paginate(
+      blocks.filter((_, index) => index !== 1),
+      capacity,
+    ),
+);
+fails(
+  "blank lines",
+  "a blank line is written down on the wrong line",
+  [["action", "a\n\nb"]],
+  ({ pages }) =>
+    pages.map((page) => ({
+      ...page,
+      lines: body(page).map((line) =>
+        line.characterCount === 0 ? { ...line, row: 0 } : line,
+      ),
+    })),
+);
+fails(
+  "line breaks and text",
+  "line breaks after the last text are lost",
+  [fill(50), ["action", `a${"\n".repeat(20)}`]],
+  ({ pages }) => pages.slice(0, 1),
+);
+fails(
+  "empty elements at the end",
+  "one that fits is lost",
+  [fill(5), ["action", ""]],
+  ({ pages }) =>
+    pages.map((page) => ({ ...page, lines: body(page).slice(0, -1) })),
+);
+
+// ---- The PDF does not show what the layout says ----
+
+failsInPdf(
+  "line breaks and text",
+  "an extra blank page",
+  manualBreak,
+  withBlankPage,
+);
+failsInPdf(
+  "line breaks and text",
+  "an extra blank page at the end",
+  manualBreak,
+  (pages) => [...pages, { ...blankPage, number: "3" }],
+);
+failsInPdf(
+  "line breaks and text",
+  "the last page is missing",
+  manualBreak,
+  (pages) => pages.slice(0, 1),
+);
+failsInPdf("line breaks and text", "a lost line", [fill(5)], (pages) =>
+  pages.map((page) => ({ ...page, lines: page.lines.slice(0, -1) })),
+);
+failsInPdf("blank lines", "a moved line", [fill(5)], (pages) =>
+  pages.map((page) => ({
+    ...page,
+    lines: page.lines.map((line) =>
+      line.row === 4 ? { ...line, row: 5 } : line,
+    ),
+  })),
+);
+failsInPdf("line breaks and text", "a line drawn twice", [fill(5)], (pages) =>
+  pages.map((page) => ({
+    ...page,
+    lines: [...page.lines, ...page.lines.slice(-1)],
+  })),
 );
 fails(
   "empty elements at the end",
@@ -624,6 +860,7 @@ const wrongNumbers: [string, (text: MarginText) => MarginText[]][] = [
     ],
   ],
 ];
+wrongNumbers.push(["drawn twice", (text) => [text, text]]);
 for (const [name, change] of wrongNumbers)
   fails("scene numbers", name, scenes, ({ pages }) =>
     changeMargin(pages, change),

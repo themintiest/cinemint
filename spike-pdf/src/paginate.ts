@@ -33,6 +33,8 @@ export interface PageRange {
   end: number;
   /** No break kept every rule of spec 6.3, so the page was filled to the last row. */
   breaksRules: boolean;
+  /** A manual page break cuts a speech on a full page, where (MORE) has no line. */
+  withoutMore?: boolean;
 }
 
 const minimumLines = 2;
@@ -66,8 +68,8 @@ export function findPageRanges(
   }
   if (rows.length === 0) return ranges;
 
-  // Empty elements at the end fill the last page but never start another one.
-  // OPEN: not even when one of them has a manual page break.
+  // Empty elements at the end fill the last page but never start another one, not even
+  // with a manual page break.
   let last = ranges.at(-1);
   if (last === undefined) {
     last = { start: 0, end: 0, breaksRules: false };
@@ -95,18 +97,15 @@ function nextPage(
     const height = heightOf(rows, start, end);
     if (height > linesPerPage) break;
     if (end === contentEnd) return { start, end, breaksRules: false };
-    const isManual = startsPage(rows[end]);
-    // OPEN: a manual break in a speech also needs room for (MORE). If the page is
-    // full, an earlier break is used and the manual one ends the next page.
     const moreHeight = continuationAt(rows, end) ? 1 : 0;
-    if (height + moreHeight <= linesPerPage) {
-      if (isManual) return { start, end, breaksRules: false };
-      lastFitting = end;
-      if (mayBreakBefore(rows, start, end, contentEnd)) lastAllowed = end;
-    }
-    if (isManual) break;
+    const hasRoom = height + moreHeight <= linesPerPage;
+    if (startsPage(rows[end]))
+      return { start, end, breaksRules: false, withoutMore: !hasRoom };
+    if (!hasRoom) continue;
+    lastFitting = end;
+    if (mayBreakBefore(rows, start, end, contentEnd)) lastAllowed = end;
   }
-  // OPEN: what to do when no break keeps every rule, as in a page full of Shots.
+  // No break keeps every rule, as in a Shot longer than a page: the page is filled.
   const end = lastAllowed ?? lastFitting;
   if (end === undefined) throw new Error("The page is too short for a line.");
   return { start, end, breaksRules: lastAllowed === undefined };
@@ -119,12 +118,12 @@ const nameRowCount = (block: Block): number =>
   block.rowTypes?.filter((type) => type === "character").length ?? 0;
 
 /**
- * The texts to generate if a page ends right before this row.
- * OPEN: also for a manual break right after the name, before the first word.
+ * The texts to generate if a page ends right before this row. Right after the name,
+ * where only a manual break can be, nothing has been said yet and nothing is generated.
  */
 function continuationAt(rows: Row[], index: number): Block["continuation"] {
   const row = rows[index];
-  return row !== undefined && row.row > 0 && row.row >= nameRowCount(row.block)
+  return row !== undefined && row.row > nameRowCount(row.block)
     ? row.block.continuation
     : undefined;
 }
@@ -143,11 +142,10 @@ function heightOf(rows: Row[], start: number, end: number): number {
   return height;
 }
 
+const shotLike = new Set<ElementType>(["subheader", "special", "shot"]);
 const neverEndsPage = new Set<ElementType>([
   "sceneHeading",
-  "subheader",
-  "special",
-  "shot",
+  ...shotLike,
   "character",
   "parenthetical",
 ]);
@@ -165,13 +163,15 @@ function mayBreakBefore(
   const typeBelow = below.block.rowTypes?.[below.row];
   if (typeAbove === undefined || typeBelow === undefined) return true;
 
-  // OPEN: an empty element counts as something between a heading and the page end,
-  // and between the top of a page and a Transition, although nobody can see it.
+  // An empty element counts as something between a heading and the page end, and
+  // between the top of a page and a Transition, although nobody can see it.
   if (above.block !== below.block) {
     const betweenHeadings =
       typeAbove === "sceneHeading" && typeBelow === "sceneHeading";
+    const betweenShots = shotLike.has(typeAbove) && shotLike.has(typeBelow);
     return (
       betweenHeadings ||
+      betweenShots ||
       (!neverEndsPage.has(typeAbove) && typeBelow !== "transition")
     );
   }
@@ -187,7 +187,7 @@ function mayBreakBefore(
     contentEnd,
     blockStart + (nextManualBreak ?? below.block.rowCount),
   );
-  // OPEN: blank lines inside an element count as lines here.
+  // Blank lines inside an element count as lines here.
   return (
     index - Math.max(start, firstTextRow) >= minimumLines &&
     partEnd - index >= minimumLines
@@ -205,7 +205,7 @@ export function placePages(
 ): Page[] {
   const rows = toRows(blocks);
   const contentEnd = rowsUntilLastText(blocks);
-  return ranges.map(({ start, end }, index) => {
+  return ranges.map(({ start, end, withoutMore }, index) => {
     const repeatedName = continuationAt(rows, start)?.repeatedName ?? [];
     const page: Page = {
       ...numbering(index),
@@ -224,7 +224,8 @@ export function placePages(
       page.marginTexts.push(...onPage(block.marginTexts));
       pageRow += 1;
     }
-    const more = end < contentEnd && continuationAt(rows, end)?.more;
+    const more =
+      end < contentEnd && !withoutMore && continuationAt(rows, end)?.more;
     if (more) page.marginTexts.push({ ...more, row: pageRow });
     return page;
   });

@@ -45,7 +45,7 @@ const names = [
 // With this seed, `pnpm check:pages` meets every situation in all six exports.
 export function breakSample(
   minimumElements = 1750,
-  seed = 40,
+  seed = 43,
 ): ScreenplayElement[] {
   const random = seededRandom(seed);
   const upTo = (limit: number): number => Math.floor(random() * limit);
@@ -81,10 +81,10 @@ export function breakSample(
     () => [draft("subheader", "Gác xép"), action()],
     () => [draft("shot", "Cận cảnh: bàn tay run"), ...speech(1, 2)],
     () => [draft("special", "Hồi tưởng"), heading(), action()],
-    // Shots in a row stay together, so this costs space at the end of a page.
+    // A page may end between two of these, but not after the last one.
     () => [
       draft("shot", "Cận cảnh: chiếc đồng hồ"),
-      draft("shot", "Toàn cảnh: sân ga vắng"),
+      draft("special", "Toàn cảnh: sân ga vắng"),
       draft("shot", "Cận cảnh: tấm vé rách"),
       action(),
     ],
@@ -184,6 +184,23 @@ export function breakSample(
       draft("character", "Minh"),
       draft("parenthetical", "ừ".repeat(60)),
       draft("dialogue", `Ơ ${"ớ".repeat(90)} hết-hơi—rồi.`),
+    ],
+    // A montage longer than a page.
+    [
+      heading(),
+      ...Array.from({ length: 50 }, (_, index) =>
+        draft(
+          (["shot", "subheader", "special"] as const)[index % 3] ?? "shot",
+          `Cảnh ${index + 1}`,
+        ),
+      ),
+      action(),
+    ],
+    // A manual break right after the name.
+    [
+      draft("character", "Minh"),
+      onNewPage(draft("dialogue", "Không ai trả lời.")),
+      action(),
     ],
   ];
 

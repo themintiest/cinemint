@@ -1,11 +1,23 @@
-// Checks a finished PDF against every rule of spec 6.3. Independent on purpose: it knows
-// only the screenplay, the paper and the size, and imports nothing from `src/`.
+// Checks a finished PDF against every rule of spec 6.3. It imports nothing from `src/`
+// and works out every line, row and generated text by itself from the screenplay, the
+// paper and the size. The layout that the export wrote only says where each page starts
+// and where the lines are that show nothing. All text that can be seen, its position
+// and the number of pages come from the PDF.
 import type { PdfPage } from "./read-pdf.ts";
 
 export interface SourceElement {
+  id: string;
   type: string;
   content: { text: string }[];
   pageBreakBefore?: boolean;
+}
+
+/** A line as the export wrote it down, with its row on the page. */
+export interface LayoutLine {
+  elementId: string;
+  start: number;
+  end: number;
+  row: number;
 }
 
 export type Rule =
@@ -70,15 +82,26 @@ const alwaysBold = /^(sceneHeading|subheader)$/;
 const shotLike = /^(subheader|special|shot)$/;
 const inSpeech = /^(character|dialogue|parenthetical)$/;
 
+const isContinued = (name: string): boolean => /\(CONT['’]D\)$/i.test(name);
+
 const near = (a: number, b: number, tolerance = 0.05): boolean =>
   Math.abs(a - b) <= tolerance;
 const segmenter = new Intl.Segmenter("vi");
 const letters = (text: string): string[] =>
   Array.from(segmenter.segment(text), ({ segment }) => segment);
 
+interface Letter {
+  text: string;
+  /** Where the letter is in the text of the element. */
+  at: number;
+}
+
 /** A line of the screenplay as it has to appear. */
 interface SourceLine {
   element: number;
+  elementId: string;
+  start: number;
+  end: number;
   type: string;
   text: string;
   isFirst: boolean;
@@ -99,12 +122,14 @@ interface FoundRow {
 
 interface PageStart {
   line: number;
-  nameRows: number;
+  /** The repeated name that the page has to start with. */
+  names: string[];
 }
 
 export function checkPages(
   elements: SourceElement[],
   pdf: PdfPage[],
+  layout: LayoutLine[][],
   paper: string,
   size: number,
 ): Report {
@@ -131,25 +156,46 @@ export function checkPages(
     if (type === "character") return fits(rightMargin - characterX);
     return actionLimit;
   };
-  const wrap = (type: string, text: string): string[] => {
-    const lines: string[] = [];
-    for (const paragraph of text.split("\n")) {
-      let rest = letters(paragraph.replace(/ +$/, ""));
+  const spell = (text: string, inCapitals: boolean): Letter[] => {
+    let at = 0;
+    return letters(text).flatMap((typed) => {
+      const shown = inCapitals ? letters(typed.toUpperCase()) : [typed];
+      const spelled = shown.map((letter) => ({ text: letter, at }));
+      at += typed.length;
+      return spelled;
+    });
+  };
+  const wrap = (type: string, all: Letter[]): { text: string; at: number }[] => {
+    const lines: { text: string; at: number }[] = [];
+    const isSpace = (letter: Letter | undefined): boolean =>
+      letter?.text === " ";
+    const withoutEnd = (part: Letter[]): Letter[] =>
+      part.slice(0, part.findLastIndex((letter) => !isSpace(letter)) + 1);
+    const add = (part: Letter[], at: number): unknown =>
+      lines.push({ text: part.map(({ text }) => text).join(""), at });
+
+    let paragraphStart = 0;
+    for (let from = 0; from <= all.length;) {
+      const newline = all.findIndex((l, i) => i >= from && l.text === "\n");
+      const to = newline < 0 ? all.length : newline;
+      let rest = withoutEnd(all.slice(from, to));
+      let at = all[from]?.at ?? paragraphStart;
       while (true) {
         const isLater = type === "parenthetical" && lines.length > 0;
         const limit = limitOf(type) - (isLater ? 1 : 0);
         if (rest.length <= limit) break;
-        const space = rest.slice(0, limit + 1).lastIndexOf(" ");
-        const head = rest.slice(0, Math.max(space, 0)).join("").trimEnd();
-        if (head === "") {
-          lines.push(rest.slice(0, limit).join(""));
-          rest = rest.slice(limit);
-        } else {
-          lines.push(head);
-          rest = letters(rest.slice(space).join("").trimStart());
-        }
+        const space = rest.slice(0, limit + 1).findLastIndex(isSpace);
+        const head = withoutEnd(rest.slice(0, Math.max(space, 0)));
+        add(head.length > 0 ? head : rest.slice(0, limit), at);
+        rest = rest.slice(head.length > 0 ? space : limit);
+        if (head.length > 0)
+          rest = rest.slice(rest.findIndex((letter) => !isSpace(letter)));
+        at = rest[0]?.at ?? at;
       }
-      lines.push(rest.join(""));
+      add(rest, at);
+      if (newline < 0) break;
+      paragraphStart = (all[newline]?.at ?? 0) + 1;
+      from = newline + 1;
     }
     return lines;
   };
@@ -173,11 +219,18 @@ export function checkPages(
     else speech ??= index;
     if (type === "character") speechNames.set(index, plain(element).trim());
 
-    let text = plain(element);
-    if (capitals.test(type)) text = text.toUpperCase();
-    if (type === "parenthetical") text = isBlank(element) ? "" : `(${text})`;
+    const typed = plain(element);
+    let spelled = spell(typed, capitals.test(type));
+    if (type === "parenthetical")
+      spelled = isBlank(element)
+        ? []
+        : [
+            { text: "(", at: 0 },
+            ...spelled,
+            { text: ")", at: typed.length },
+          ];
     if (type === "sceneHeading") sceneCount += 1;
-    wrap(type, text).forEach((line, lineIndex) => {
+    wrap(type, spelled).forEach(({ text: line, at }, lineIndex, wrapped) => {
       const isFirst = lineIndex === 0;
       // Spaces at the start cannot be seen; they only move the text.
       const text = line.trimStart();
@@ -191,8 +244,11 @@ export function checkPages(
         x = rightMargin - letters(line).length * letterWidth;
       all.push({
         element: index,
+        elementId: element.id,
+        start: at,
+        end: wrapped[lineIndex + 1]?.at ?? typed.length,
         type,
-        text,
+        text: text.replace(/\s/g, " ").trimEnd(),
         isFirst,
         isManualBreak: isFirst && element.pageBreakBefore === true,
         blankBefore:
@@ -206,18 +262,28 @@ export function checkPages(
   });
   const lastWithText = elements.findLastIndex((element) => !isBlank(element));
   const lines = all.filter((line) => line.element <= lastWithText);
-  const linesAtEnd = all.slice(lines.length);
 
   const nameOf = (line: SourceLine | undefined): string =>
     speechNames.get(line?.speech ?? -1) ?? "";
   const sameSpeech = (above: number, below: number): boolean =>
     lines[above]?.speech !== undefined &&
     lines[above]?.speech === lines[below]?.speech;
-  /** A page that ends before this line needs (MORE), and the next one the name. */
-  const cutsNamedSpeech = (index: number): boolean =>
-    sameSpeech(index - 1, index) &&
-    lines[index]?.type !== "character" &&
-    nameOf(lines[index]) !== "";
+  /** The repeated name, if a page end before this line cuts a speech that has one. */
+  const namesAt = (index: number): string[] => {
+    const name = nameOf(lines[index]).toUpperCase();
+    // Right after the name nothing has been said yet.
+    if (
+      !sameSpeech(index - 1, index) ||
+      lines[index - 1]?.type === "character" ||
+      name === ""
+    )
+      return [];
+    const shown = isContinued(name) ? name : `${name} (CONT'D)`;
+    const names = wrap("character", spell(shown, false));
+    // Two lines and (MORE) have to fit under it.
+    return names.length + 3 > linesPerPage ? [] : names.map(({ text }) => text);
+  };
+  const cutsNamedSpeech = (index: number): boolean => namesAt(index).length > 0;
 
   // ---- What the PDF shows ----
 
@@ -284,200 +350,207 @@ export function checkPages(
           if (!near(column, Math.round(column), 0.1))
             report("element positions", pageIndex, `"${text}" is off the grid`);
           letters(text.normalize("NFC")).forEach((letter, offset) => {
-            cells[Math.round(column) + offset] = letter;
+            const cell = Math.round(column) + offset;
+            if ((cells[cell] ?? " ").trim() !== "" && letter.trim() !== "")
+              report(
+                "line breaks and text",
+                pageIndex,
+                `"${text}" is drawn over other text`,
+              );
+            cells[cell] = letter;
           });
         }
-        const text = Array.from(cells, (letter) => letter ?? " ").join("");
+        const line = Array.from(cells, (letter) => letter ?? " ").join("");
+        const text = line.replace(/\s/g, " ").trim();
+        const x = first.x + line.search(/\S/) * letterWidth;
         if (near(first.x, 1.5 * inch))
           widestLine = Math.max(widestLine, cells.length);
         const allBold = body.every(({ fontName }) => /Bold/.test(fontName));
-        return [{ row, x: first.x, text: text.trimEnd(), allBold }];
+        return [{ row, x, text, allBold }];
       });
   });
 
-  // ---- Find each line of the screenplay in the PDF ----
+  // ---- The layout must hold exactly these lines, in order ----
 
-  const starts: PageStart[] = [{ line: 0, nameRows: 0 }];
-  const places = new Map<SourceLine, { page: number; row: number }>();
+  const starts: PageStart[] = [];
+  let next = 0;
   let isComplete = true;
-  {
-    let page = 0;
-    let next = 0;
-    let shift = 0;
-    let previous = -1;
-    for (const [index, line] of lines.entries()) {
-      // Empty lines cannot be seen. They are placed when the text after them is found.
-      if (line.text === "") continue;
-      let start = starts.at(-1) as PageStart;
-      let row = found[page]?.[next];
-
-      if (row?.text !== line.text) {
-        let more = row?.text === "(MORE)" ? row : undefined;
-        if (more) row = found[page]?.[(next += 1)];
-        if (row) {
-          report(
-            "line breaks and text",
-            page,
-            `found "${row.text}" instead of "${line.text}"`,
-          );
-          isComplete = false;
-          break;
-        }
-        page += 1;
-        // A page can hold only lines that cannot be seen, in a speech under the name.
-        for (let rows = found[page]; rows !== undefined; rows = found[page]) {
-          const isBlank = rows.every(
-            ({ x, text }) => near(x, characterX) && text !== line.text,
-          );
-          const blank = isBlank ? blankPageStart(start, index) : undefined;
-          if (blank === undefined) break;
-          const nameRows = rows.filter(({ text }) => text !== "(MORE)");
-          const end = rowAfter(start, blank);
-          checkGeneratedText(page - 1, blank, end, more, nameRows);
-          more = rows.find(({ text }) => text === "(MORE)");
-          start = { line: blank, nameRows: nameRows.length };
-          starts.push(start);
-          page += 1;
-        }
-        next = 0;
-        shift = 0;
-        const top = found[page] ?? [];
-        const names: FoundRow[] = [];
-        if (sameSpeech(previous, index) || top[0]?.text !== line.text) {
-          while (near(top[next]?.x ?? 0, characterX) && next < 4)
-            names.push(top[next++] as FoundRow);
-        }
-        row = top[next];
-        if (row?.text !== line.text) {
-          report(
-            "line breaks and text",
-            page,
-            `found "${row?.text ?? "nothing"}" instead of "${line.text}"`,
-          );
-          isComplete = false;
-          break;
-        }
-
-        let first = index;
-        const top0 = names.length;
-        // Blank lines that have no room on the old page belong to the new one.
-        while (
-          first > Math.max(previous, start.line) + 1 &&
-          (rowOf(first, top0, index) < row.row ||
-            rowsUsed(start, first) > linesPerPage)
-        )
-          first -= 1;
-        checkGeneratedText(
-          page - 1,
-          first,
-          rowAfter(start, first),
-          more,
-          names,
+  for (const [page, placed] of layout.entries()) {
+    const start = { line: next, names: page === 0 ? [] : namesAt(next) };
+    if (placed.length === 0 && all.length > 0)
+      report("page ends too early", page, "a page without any line");
+    else if (page > 0 && next >= lines.length)
+      report("empty elements at the end", page, "an extra page");
+    for (const line of placed) {
+      const isLine = (source: SourceLine | undefined): boolean =>
+        source?.elementId === line.elementId &&
+        source.start === line.start &&
+        source.end === line.end;
+      const expected = all[next];
+      if (!isLine(expected)) {
+        const isDropped = expected?.text === "" && isLine(all[next + 1]);
+        report(
+          isDropped ? "blank lines" : "line breaks and text",
+          page,
+          `${JSON.stringify(line)} instead of "${expected?.text ?? "nothing"}"`,
         );
-        start = { line: first, nameRows: top0 };
-        starts.push(start);
+        isComplete = false;
+        break;
       }
-
-      const expected = rowOf(start.line, start.nameRows, index) + shift;
-      if (row.row !== expected) {
+      const row = rowOf(start, next);
+      if (isComplete && line.row !== row)
         report(
           "blank lines",
           page,
-          `"${line.text}" is on line ${row.row + 1}, not ${expected + 1}`,
+          `"${expected?.text}" is on line ${line.row + 1}, not ${row + 1}`,
         );
-        shift += row.row - expected;
-      }
-      if (!near(row.x, line.x))
-        report(
-          "element positions",
-          page,
-          `${line.type} "${line.text}" starts at ${row.x}, not ${line.x}`,
-        );
-      if (alwaysBold.test(line.type) && !row.allBold)
-        report("element style", page, `"${line.text}" is not bold`);
       next += 1;
-      previous = index;
     }
-    if (isComplete) {
-      const rest = found[page]?.[next];
-      if (rest) report("line breaks and text", page, `extra "${rest.text}"`);
-      if (pdf.length > page + 1)
-        report("empty elements at the end", page + 1, "an extra page");
-    }
+    if (!isComplete) break;
+    starts.push(start);
+  }
+  if (isComplete && next < lines.length) {
+    report("line breaks and text", layout.length - 1, "the last lines are lost");
+    isComplete = false;
+  }
+  if (pdf.length !== layout.length)
+    report(
+      "line breaks and text",
+      Math.min(pdf.length, layout.length),
+      `the PDF has ${pdf.length} pages and the layout ${layout.length}`,
+    );
+
+  // Empty elements at the end stay on the last page as far as they fit.
+  const lastStart = starts.at(-1);
+  if (isComplete && lastStart) {
+    let end = lines.length;
+    while (
+      end < all.length &&
+      (end === lastStart.line || !all[end]?.isManualBreak) &&
+      rowOf(lastStart, end) < linesPerPage
+    )
+      end += 1;
+    if (end !== next)
+      report(
+        "empty elements at the end",
+        starts.length - 1,
+        `${next - lines.length} lines instead of ${end - lines.length}`,
+      );
   }
 
-  /** The row of a line on a page that starts with line `first` under the name. */
-  function rowOf(first: number, nameRows: number, index: number): number {
-    let row = nameRows;
-    for (let i = first + 1; i <= index; i += 1)
-      row += 1 + (lines[i]?.blankBefore ?? 0);
+  /** The row of a line on a page with this start. */
+  function rowOf({ line, names }: PageStart, index: number): number {
+    let row = names.length;
+    for (let i = line + 1; i <= index; i += 1)
+      row += 1 + (all[i]?.blankBefore ?? 0);
     return row;
   }
 
-  /** The row under the last line of a page that ends before line `end`. */
-  function rowAfter(start: PageStart, end: number): number {
-    return rowOf(start.line, start.nameRows, end - 1) + 1;
+  /** The rows of a page that ends before line `end`, without (MORE). */
+  function rowsUntil(start: PageStart, end: number): number {
+    return rowOf(start, end - 1) + 1;
   }
 
-  /** The same with (MORE), if the page needs it. */
-  function rowsUsed(start: PageStart, end: number): number {
-    return rowAfter(start, end) + (cutsNamedSpeech(end) ? 1 : 0);
+  /** (MORE) is left out only where a manual page break cuts a speech on a full page. */
+  function needsMore(start: PageStart, end: number): boolean {
+    return (
+      cutsNamedSpeech(end) &&
+      !(lines[end]?.isManualBreak && rowsUntil(start, end) >= linesPerPage)
+    );
   }
 
-  /** Where a page without visible text starts: a manual break, or a full page. */
-  function blankPageStart(start: PageStart, until: number): number | undefined {
-    for (let i = start.line + 1; i <= until; i += 1) {
-      if (lines[i]?.isManualBreak) return i;
-      if (rowsUsed(start, i + 1) <= linesPerPage) continue;
-      while (i > start.line + 1 && brokenRules(start.line, i).length > 0)
-        i -= 1;
-      return i;
+  // ---- The PDF must show the text of these lines, and nothing else ----
+
+  const places = new Map<SourceLine, { page: number; row: number }>();
+  starts.forEach((start, page) => {
+    const end = starts[page + 1]?.line ?? next;
+    const visible: { line: SourceLine; row: number }[] = [];
+    for (let index = start.line; index < end; index += 1) {
+      const line = all[index] as SourceLine;
+      const row = rowOf(start, index);
+      places.set(line, { page, row });
+      if (line.text !== "") visible.push({ line, row });
     }
-    return undefined;
-  }
 
-  function checkGeneratedText(
-    page: number,
-    index: number,
-    rowAfterText: number,
-    more: FoundRow | undefined,
-    names: FoundRow[],
-  ): void {
+    const shown = [...(found[page] ?? [])];
+    const isMore =
+      shown.at(-1)?.text === "(MORE)" &&
+      visible.at(-1)?.line.text !== "(MORE)";
+    const more = isMore ? shown.pop() : undefined;
+    const names: FoundRow[] = [];
+    while (
+      near(shown[0]?.x ?? 0, characterX) &&
+      (names.length < start.names.length || shown.length > visible.length)
+    )
+      names.push(shown.shift() as FoundRow);
+
+    checkNames(page, start, names);
+    const hasNextPage = starts[page + 1] !== undefined;
+    if (hasNextPage && needsMore(start, end)) {
+      if (!more) report("(MORE)", page, "missing");
+      else if (more.row !== rowsUntil(start, end) || !near(more.x, characterX))
+        report("(MORE)", page, `on line ${more.row + 1} at ${more.x} points`);
+    } else if (more) report("(MORE)", page, "it does not belong here");
+
+    let isShifted = false;
+    for (let i = 0; i < Math.max(shown.length, visible.length); i += 1) {
+      const text = shown[i];
+      const { line, row } = visible[i] ?? {};
+      if (!text || !line || row === undefined || text.text !== line.text) {
+        report(
+          "line breaks and text",
+          page,
+          `found "${text?.text ?? "nothing"}" instead of "${line?.text ?? "nothing"}"`,
+        );
+        break;
+      }
+      if (text.row !== row && !isShifted) {
+        report(
+          "blank lines",
+          page,
+          `"${line.text}" is on line ${text.row + 1}, not ${row + 1}`,
+        );
+        isShifted = true;
+      }
+      if (!near(text.x, line.x))
+        report(
+          "element positions",
+          page,
+          `${line.type} "${line.text}" starts at ${text.x}, not ${line.x}`,
+        );
+      if (alwaysBold.test(line.type) && !text.allBold)
+        report("element style", page, `"${line.text}" is not bold`);
+    }
+  });
+
+  function checkNames(page: number, start: PageStart, names: FoundRow[]): void {
     const shown = names.map(({ text }) => text).join(" / ");
-    if (!cutsNamedSpeech(index)) {
-      if (more) report("(MORE)", page, "no speech is cut here");
-      if (names.length > 0)
-        report("repeated name", page + 1, `"${shown}", but no speech is cut`);
-      return;
-    }
-    if (!more) report("(MORE)", page, "missing");
-    else if (more.row !== rowAfterText || !near(more.x, characterX))
-      report("(MORE)", page, `on line ${more.row + 1} at ${more.x} points`);
-
-    const name = nameOf(lines[index]).toUpperCase();
-    const isContinued = /\(CONT['’]D\)$/.test(name);
-    const expected = wrap("character", isContinued ? name : `${name} (CONT'D)`);
-    if (names.length === 0)
-      report("repeated name", page + 1, `missing "${expected.join(" / ")}"`);
-    else if (shown !== expected.join(" / "))
+    const expected = start.names.join(" / ");
+    if (expected === "" && shown !== "")
+      report("repeated name", page, `"${shown}", but no speech is cut`);
+    if (expected === "") return;
+    if (shown === "") report("repeated name", page, `missing "${expected}"`);
+    else if (shown !== expected)
       report(
         "extension and (CONT'D)",
-        page + 1,
-        `"${shown}" instead of "${expected.join(" / ")}"`,
+        page,
+        `"${shown}" instead of "${expected}"`,
       );
     else if (names.some(({ row }, i) => row !== i))
-      report("repeated name", page + 1, "not at the top of the page");
+      report("repeated name", page, "not at the top of the page");
 
-    if (isContinued) meet("cut speech, name already has (CONT'D)");
+    const name = nameOf(lines[start.line]);
+    if (isContinued(name)) meet("cut speech, name already has (CONT'D)");
     else if (name.endsWith(")")) meet("cut speech, name has an extension");
-    if (expected.length > 1) meet("cut speech, repeated name takes two lines");
+    if (start.names.length > 1)
+      meet("cut speech, repeated name takes two lines");
   }
 
   // ---- The page-break rules ----
 
   /**
-   * The rules that a page end right before line `index` breaks. An empty element counts
-   * as a line here, which the spec leaves open.
+   * The rules that a page end right before line `index` breaks. Empty elements and blank
+   * lines count as lines.
    */
   function brokenRules(pageStart: number, index: number): Rule[] {
     const above = lines[index - 1];
@@ -496,7 +569,10 @@ export function checkPages(
       (below.type !== "sceneHeading" || isSameElement)
     )
       broken.push("Scene Heading ends a page");
-    if (shotLike.test(above.type))
+    if (
+      shotLike.test(above.type) &&
+      (!shotLike.test(below.type) || isSameElement)
+    )
       broken.push("Subheader, Special or Shot ends a page");
     if (above.type === "character") broken.push("Character ends a page");
     if (above.type === "parenthetical")
@@ -523,32 +599,28 @@ export function checkPages(
 
   starts.forEach((start, page) => {
     const nextStart = starts[page + 1]?.line;
-    const pageEnd = nextStart ?? (isComplete ? lines.length : start.line);
-    for (let index = start.line; index < pageEnd; index += 1) {
-      const line = lines[index] as SourceLine;
-      places.set(line, {
-        page,
-        row: rowOf(start.line, start.nameRows, index),
-      });
-      if (index > start.line && line.isManualBreak)
-        report("manual page break", page, `ignored before "${line.text}"`);
-    }
-    if (nextStart === undefined) return;
+    const pageEnd = nextStart ?? next;
+    for (let index = start.line + 1; index < pageEnd; index += 1)
+      if (lines[index]?.isManualBreak)
+        report("manual page break", page, `ignored before line ${index + 1}`);
+    // A page without any line has been reported above.
+    if (nextStart === undefined || nextStart === start.line) return;
+    if (nextStart >= lines.length) return;
 
     const above = lines[nextStart - 1] as SourceLine;
     const below = lines[nextStart] as SourceLine;
-    const rowsUntil = (index: number): number =>
-      rowOf(start.line, start.nameRows, index - 1) +
-      1 +
-      (cutsNamedSpeech(index) ? 1 : 0);
-    if (rowsUntil(nextStart) > linesPerPage)
-      report("lines per page", page, `uses ${rowsUntil(nextStart)} lines`);
+    const height = (end: number): number =>
+      rowsUntil(start, end) + (needsMore(start, end) ? 1 : 0);
+    if (height(nextStart) > linesPerPage)
+      report("lines per page", page, `uses ${height(nextStart)} lines`);
     const broken = brokenRules(start.line, nextStart);
 
     if (below.isManualBreak) {
       meet("manual page break");
       if (broken.length > 0) meet("manual page break against a rule");
       if (cutsNamedSpeech(nextStart)) meet("manual page break in a speech");
+      if (above.type === "character" && inSpeech.test(below.type))
+        meet("manual page break right after the name");
       return;
     }
     for (const rule of broken)
@@ -556,10 +628,10 @@ export function checkPages(
 
     // Every later end that fits must break a rule, or this page ended too early.
     for (let end = nextStart + 1; end <= lines.length; end += 1) {
-      if (rowOf(start.line, start.nameRows, end - 1) >= linesPerPage) break;
+      if (rowsUntil(start, end) > linesPerPage) break;
       const isManual = lines[end]?.isManualBreak === true;
       const reasons = isManual ? [] : brokenRules(start.line, end);
-      if (end < lines.length && rowsUntil(end) > linesPerPage) {
+      if (height(end) > linesPerPage) {
         if (reasons.length === 0) meet("no room for (MORE)");
       } else if (reasons.length === 0) {
         report(
@@ -570,10 +642,14 @@ export function checkPages(
         break;
       }
       for (const rule of reasons) meet(rule);
-      if (isManual) break;
     }
 
     if (above.type === "sceneHeading") meet("page ends between Scene Headings");
+    if (shotLike.test(above.type)) {
+      meet("page ends between Shots, Subheaders or Specials");
+      if (above.type !== below.type)
+        meet("page ends between two types of Shot, Subheader or Special");
+    }
     if (above.element === below.element && above.type === "action")
       meet("cut Action");
     if (sameSpeech(nextStart - 1, nextStart)) {
@@ -584,7 +660,7 @@ export function checkPages(
       if (!/[.?!]$/.test(above.text)) meet("cut inside a sentence");
     } else if (
       below.type === "character" &&
-      rowOf(start.line, start.nameRows, nextStart + 2) < linesPerPage
+      rowOf(start, nextStart + 2) < linesPerPage
     )
       meet("whole speech moved");
   });
@@ -592,17 +668,6 @@ export function checkPages(
   // ---- Numbers, and the table in the spec ----
 
   if (isComplete) {
-    // Empty elements at the end stay on the last page as far as they fit.
-    const last = lines.at(-1);
-    const end = (last && places.get(last)) ?? { page: 0, row: -1 };
-    let { row } = end;
-    for (const [index, line] of linesAtEnd.entries()) {
-      const isAtTop = index === 0 && !last;
-      row += 1 + (isAtTop ? 0 : line.blankBefore);
-      if (row >= linesPerPage || (line.isManualBreak && !isAtTop)) break;
-      places.set(line, { page: end.page, row });
-    }
-
     const expected = [...places].flatMap(([{ sceneNumber }, { page, row }]) =>
       sceneNumber === undefined
         ? []
@@ -616,10 +681,13 @@ export function checkPages(
         if (!near(edge, side === "left" ? 0.75 * inch : width - 0.5 * inch))
           report("scene numbers", page, `${text} is at ${edge} points`);
       }
-      const keys = new Set(
-        shown.map(({ page, row, text }) => `${page + 1}:${row + 1}:${text}`),
+      const keys = shown.map(
+        ({ page, row, text }) => `${page + 1}:${row + 1}:${text}`,
       );
-      const wrong = [...new Set(expected).symmetricDifference(keys)];
+      const wrong = [
+        ...new Set(expected).symmetricDifference(new Set(keys)),
+        ...keys.filter((key, index) => keys.indexOf(key) !== index),
+      ];
       if (wrong.length > 0)
         report(
           "scene numbers",

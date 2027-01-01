@@ -5,6 +5,7 @@ import {
   checkPages,
   checkStored,
   checkTable,
+  type LayoutLine,
   type SourceElement,
 } from "./check-pages.ts";
 import { readPdf } from "./read-pdf.ts";
@@ -34,7 +35,10 @@ const required = [
   "speech on three pages or more",
   "whole speech moved",
   "page ends between Scene Headings",
+  "page ends between Shots, Subheaders or Specials",
+  "page ends between two types of Shot, Subheader or Special",
   "manual page break",
+  "manual page break right after the name",
   "manual page break against a rule",
   "manual page break in a speech",
 ];
@@ -58,7 +62,8 @@ for (const paper of ["A4", "Letter"]) {
   for (const size of [11, 12, 14]) {
     const name = `${paper}-${size}`;
     const pdf = await readPdf(join(out, `${name}.pdf`));
-    const report = checkPages(elements, pdf, paper, size);
+    const layout = JSON.parse(read(`${name}.layout.json`)) as LayoutLine[][];
+    const report = checkPages(elements, pdf, layout, paper, size);
     checkTable(report, paper, size);
     console.log(
       `${name}: ${report.pageCount} pages, ${report.problems.length} problems`,

@@ -59,6 +59,17 @@ export function toDrawing(pages: Page[], page: PageGeometry): Drawing {
   };
 }
 
+/** Where each line went. The checking script needs it for lines that show nothing. */
+export const toLayout = (pages: Page[]) =>
+  pages.map(({ lines }) =>
+    lines.map(({ elementId, start, end, row }) => ({
+      elementId,
+      start,
+      end,
+      row,
+    })),
+  );
+
 export function renderPdf(
   pages: Page[],
   page: PageGeometry,
@@ -70,6 +81,10 @@ export function renderPdf(
   writeFileSync(
     join(root, "out", `${name}.json`),
     JSON.stringify(toDrawing(pages, page)),
+  );
+  writeFileSync(
+    join(root, "out", `${name}.layout.json`),
+    JSON.stringify(toLayout(pages)),
   );
   const pdf = join(root, "out", `${name}.pdf`);
   execFileSync(

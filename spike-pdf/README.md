@@ -16,6 +16,6 @@ pnpm check:pages    # reads those six PDFs back and checks every rule of spec 6.
 
 The sample is made up in `src/sample.ts` and is the same on every run. The font is Cinemint Mono from `assets/fonts/cinemint-mono/`, under the license in its `OFL.txt`.
 
-The page-break sample is in `src/break-situations.ts`. `checks/` does not use the layout code. It reads the finished PDF with pdf.js (`pdfjs-dist`, Apache-2.0) and compares it with the screenplay. `checks/wrong-layouts.test.ts` lays out the same text correctly and wrongly, and shows that each rule is caught; only there is the layout code used.
+The page-break sample is in `src/break-situations.ts`. `checks/` does not use the layout code: it works out every line, row, generated text and page-break rule by itself from the screenplay. It reads the finished PDF with pdf.js (`pdfjs-dist`, Apache-2.0) for the text, the positions and the number of pages. The export also writes `out/<name>.layout.json`, with the element ID, text range and row of each line. The checks compare it with their own lines, and use it for blank lines and blank pages, which a PDF does not show.
 
-Cases that spec 6.3 leaves open are marked `OPEN` in `src/blocks.ts` and `src/paginate.ts`, and tested in `src/paginate.test.ts`.
+`checks/wrong-layouts.test.ts` lays out the same text correctly and wrongly, and shows that each rule is caught; only there is the layout code used. Special cases of the page-break rules are tested in `src/paginate.test.ts`.

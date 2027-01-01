@@ -98,7 +98,6 @@ function speechContinuation(
     .join("")
     .normalize("NFC")
     .trim();
-  // OPEN: what to repeat when there is no name. For now, nothing is generated.
   if (name === "") return undefined;
   const column = elementColumn("character", page);
   const place = (text: string): PlacedText[] =>
@@ -111,11 +110,10 @@ function speechContinuation(
     );
   const [more] = place("(MORE)");
   if (more === undefined) throw new Error("(MORE) has no line.");
-  // OPEN: which spellings count as (CONT'D). For now, any case and both apostrophes.
+  // Any case and both apostrophes count.
   const isContinued = /\(cont['\u2019]d\)$/i.test(name);
   const repeatedName = place(isContinued ? name : `${name} (CONT'D)`);
-  // OPEN: a name so long that two lines and (MORE) do not fit under it. For now,
-  // nothing is generated.
+  // Two lines and (MORE) do not fit under so long a name, so nothing is generated.
   if (repeatedName.length + 3 > page.linesPerPage) return undefined;
   return { more, repeatedName };
 }
