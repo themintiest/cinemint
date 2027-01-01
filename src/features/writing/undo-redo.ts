@@ -109,10 +109,12 @@ function undoFromWebview() {
 }
 
 const TEXT_FIELD = "input, textarea, [contenteditable]";
+const POPUP = '[role="menu"], [role="dialog"]';
 
 /**
  * The keys work in the whole window, for example after a click beside the page,
- * except in another text field, which has its own undo.
+ * except in another text field, which has its own undo. An open menu or dialog
+ * covers the page, so the keys do nothing there.
  */
 export function undoRedoKeys(platform: KeyboardPlatform): Plugin {
   const { undo: undoKeys, redo: redoKeys } = FIXED_SHORTCUTS[platform];
@@ -122,6 +124,11 @@ export function undoRedoKeys(platform: KeyboardPlatform): Plugin {
       ...redoKeys.map((key) => [key, takeKey(redo)] as const),
     ]),
   );
+  const ignoreKey = keydownHandler(
+    Object.fromEntries(
+      [...undoKeys, ...redoKeys].map((key) => [key, () => true]),
+    ),
+  );
   return new Plugin({
     props: { handleKeyDown },
     view(view) {
@@ -129,9 +136,13 @@ export function undoRedoKeys(platform: KeyboardPlatform): Plugin {
       const onKeyDown = (event: KeyboardEvent) => {
         const { target } = event;
         if (event.defaultPrevented) return;
+        const isIn = (selector: string) =>
+          target instanceof Element && target.closest(selector) !== null;
         // The page is a text field too: the editor has handled its keys.
-        if (target instanceof Element && target.closest(TEXT_FIELD)) return;
-        if (handleKeyDown(view, event)) event.preventDefault();
+        if (isIn(TEXT_FIELD)) return;
+        // Ignored, not left alone: the webview would send its own undo.
+        const handle = isIn(POPUP) ? ignoreKey : handleKeyDown;
+        if (handle(view, event)) event.preventDefault();
       };
       window?.addEventListener("keydown", onKeyDown);
       return {
@@ -165,6 +176,9 @@ export function runInEditor(command: Command, view: EditorView): void {
  */
 export function runOutsideEditor(command: Command, view: EditorView): void {
   if (!command(view.state, view.dispatch, view)) return;
+  // Without the focus, the editor leaves the caret of the webview where it was.
+  // The writer would come back to it there, while the keys change another line.
+  view.dom.ownerDocument.getSelection()?.removeAllRanges();
   const { node } = view.domAtPos(view.state.selection.head);
   const line = node instanceof Element ? node : node.parentElement;
   line?.scrollIntoView({ block: "nearest" });
