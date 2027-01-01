@@ -314,9 +314,13 @@ test("what is typed while a slow drive reads the file is not lost", async () => 
   await press("o");
   await expect.poll(() => finish).toBeDefined();
   await type("Gió");
-  // The question and Settings must not open over each other.
+  // Settings works meanwhile, and the question does not open over it.
   await press(",");
+  await expect.element(page.getByRole("dialog")).toBeVisible();
   finish?.();
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  expect(question.query()).toBeNull();
+  await type("{Escape}");
   await expect.element(question).toBeVisible();
   expect(page.getByRole("dialog").query()).toBeNull();
   expect(text()).toBe("Gió");
@@ -325,6 +329,28 @@ test("what is typed while a slow drive reads the file is not lost", async () => 
   expect(text()).toBe("Gió");
   await press(",");
   await expect.element(page.getByRole("dialog")).toBeVisible();
+});
+
+test("Enter held in the dialog of the system neither edits the page nor answers the question", async () => {
+  await type("Gió");
+  await press("o");
+  const repeat = () =>
+    document.activeElement?.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        bubbles: true,
+        cancelable: true,
+        key: "Enter",
+        keyCode: 13,
+        repeat: true,
+      }),
+    );
+  expect(repeat()).toBe(false);
+  expect(text()).toBe("Gió");
+  await expect.element(answer("Save")).toHaveFocus();
+  // Canceled, so the webview does not press the button.
+  expect(repeat()).toBe(false);
+  await type("{Enter}");
+  await expect.poll(text).toBe(PAGE_TEXT);
 });
 
 test("keys meant for the page do not answer a question that comes late", async () => {

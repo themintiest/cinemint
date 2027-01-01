@@ -80,10 +80,11 @@ export interface ScreenplayEditor {
   /** Ends a word that is being composed. Only at once after a command. */
   endWord(): Promise<void>;
   /**
-   * Waits until no word is being composed. After a wait the writer can be
-   * typing again, and nothing may cut that word short.
+   * Waits until nothing keeps the page from being replaced, such as a word that
+   * is being composed. After a wait the writer can be typing again, and nothing
+   * may cut that word short.
    */
-  waitForWord(): Promise<void>;
+  waitUntilFree(): Promise<void>;
   /**
    * Replaces everything in the editor, also the undo steps, or throws and
    * changes nothing. Gives the new content as the editor holds it.
@@ -178,8 +179,11 @@ export function createDocumentFile({
   const runningSaves = new Set<Promise<boolean>>();
   /** A dialog of the system is open. */
   let isChoosing = false;
-  /** The open screenplay is about to be replaced. */
-  let isLeaving = false;
+  let endedSaves = 0;
+  /** The question about unsaved changes is open. */
+  let isAsking = false;
+  /** The last New or Open. It takes the place of one that still waits. */
+  let lastLeave = 0;
   /**
    * What failed writes to the open file tried to write. On a network drive, a
    * write can succeed although its answer never arrives.
@@ -196,7 +200,10 @@ export function createDocumentFile({
   /** Lets New and Open wait for this save. */
   function track(save: Promise<boolean>): Promise<boolean> {
     runningSaves.add(save);
-    const end = () => runningSaves.delete(save);
+    const end = () => {
+      runningSaves.delete(save);
+      endedSaves += 1;
+    };
     save.then(end, end);
     return save;
   }
@@ -344,13 +351,17 @@ export function createDocumentFile({
     prepare: () => Promise<T | null>,
     replace: (prepared: T) => void,
   ): Promise<boolean> {
+    const leaving = lastLeave;
     const startedAt = performance.now();
     let givenUp: DocumentContent | null = null;
     for (;;) {
+      const savesBefore = endedSaves;
       const prepared = await prepare();
       if (prepared === null) return false;
-      await editor.waitForWord();
-      if (runningSaves.size > 0) {
+      await editor.waitUntilFree();
+      if (leaving !== lastLeave) return false;
+      // A save can also have changed the file while it was being read.
+      if (runningSaves.size > 0 || endedSaves !== savesBefore) {
         await Promise.allSettled(runningSaves);
         continue;
       }
@@ -367,9 +378,12 @@ export function createDocumentFile({
         return true;
       }
 
+      isAsking = true;
       const answer = await ask({
         name: file?.name ?? names.untitled,
         isExpected: performance.now() - startedAt < EXPECTED_WITHIN_MS,
+      }).finally(() => {
+        isAsking = false;
       });
       if (answer === "cancel") return false;
       if (answer === "dontSave") givenUp = content;
@@ -379,15 +393,14 @@ export function createDocumentFile({
     }
   }
 
-  /** Runs one New or Open at a time. */
-  async function leaveOnce(run: () => Promise<boolean>): Promise<boolean> {
-    if (isLeaving || isChoosing) return false;
-    isLeaving = true;
-    try {
-      return await run();
-    } finally {
-      isLeaving = false;
-    }
+  /**
+   * Starts a New or Open, unless a dialog is open. One that still waits, such as
+   * for a drive that does not answer, is given up.
+   */
+  async function startLeaving(run: () => Promise<boolean>): Promise<boolean> {
+    if (isAsking || isChoosing) return false;
+    lastLeave += 1;
+    return run();
   }
 
   /** Changes the editor and everything that is known about the file together. */
@@ -415,7 +428,7 @@ export function createDocumentFile({
     ask: AskAboutUnsavedChanges,
     names: SaveNames,
   ) {
-    return leaveOnce(async () => {
+    return startLeaving(async () => {
       await editor.endWord();
       return leave(
         editor,
@@ -432,7 +445,8 @@ export function createDocumentFile({
     ask: AskAboutUnsavedChanges,
     names: SaveNames,
   ) {
-    return leaveOnce(async () => {
+    return startLeaving(async () => {
+      const leaving = lastLeave;
       state.setState({ openProblem: null });
       let name = names.untitled;
       try {
@@ -443,13 +457,13 @@ export function createDocumentFile({
           editor,
           ask,
           names,
-          () => readScreenplay(path),
+          () => readScreenplay(path, leaving),
           ({ document, hash }) =>
             replaceWith(editor, document, { path, name, hash }),
         );
       } catch (error) {
         console.error(error);
-        reportOpening(name, "unavailable");
+        if (leaving === lastLeave) reportOpening(name, "unavailable");
         return false;
       }
     });
@@ -470,7 +484,7 @@ export function createDocumentFile({
   }
 
   /** Gives nothing when the file is already open or cannot be opened. */
-  async function readScreenplay(path: string) {
+  async function readScreenplay(path: string, leaving: number) {
     const { file } = state.getState();
     if (file && (await isSameFile(file.path, path))) return null;
 
@@ -479,9 +493,11 @@ export function createDocumentFile({
     try {
       found = await fileStore.read(path);
     } catch (error) {
-      reportOpening(name, readProblemReason(error));
+      if (leaving === lastLeave) reportOpening(name, readProblemReason(error));
       return null;
     }
+    // Nobody waits for this file any more.
+    if (leaving !== lastLeave) return null;
     const result = fromScrx(found.content);
     if (result.status === "read") {
       return { document: result.document, hash: found.hash };

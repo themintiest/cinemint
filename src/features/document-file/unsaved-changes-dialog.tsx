@@ -54,11 +54,13 @@ export function UnsavedChangesDialog({
           <AlertDialog.Description className="text-sm">
             {t("unsavedChanges.message")}
           </AlertDialog.Description>
+          {/* On macOS, Tab skips buttons without a tabIndex of their own. */}
           <div className="mt-6 flex flex-wrap justify-end gap-2">
             <button
               className={`${BUTTON} bg-primary text-primary-foreground hover:bg-primary-hover`}
               onClick={() => onAnswer("save")}
               ref={saveButton}
+              tabIndex={0}
               type="button"
             >
               {t("unsavedChanges.save")}
@@ -66,6 +68,7 @@ export function UnsavedChangesDialog({
             <button
               className={OTHER_BUTTON}
               onClick={() => onAnswer("dontSave")}
+              tabIndex={0}
               type="button"
             >
               {t("unsavedChanges.dontSave")}
@@ -73,6 +76,7 @@ export function UnsavedChangesDialog({
             <button
               className={OTHER_BUTTON}
               onClick={() => onAnswer("cancel")}
+              tabIndex={0}
               type="button"
             >
               {t("unsavedChanges.cancel")}

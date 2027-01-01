@@ -18,6 +18,7 @@ import { SettingsButton, SettingsDialog } from "../features/settings";
 import {
   ElementTypeMenu,
   endWord,
+  ignoreHeldKey,
   loadScreenplay,
   MissingFontNotice,
   readContent,
@@ -59,28 +60,27 @@ export function App({ documentFile, setWindowTitle, settings }: AppServices) {
   const scrollArea = useRef<HTMLElement>(null);
   /** Goes up when another screenplay is on the page. */
   const [replacements, setReplacements] = useState(0);
-  // Settings and the question would otherwise lie over each other.
-  const isReplacing = useRef(false);
   const replaceScreenplay = async (editor: Editor, command: "new" | "open") => {
-    if (isReplacing.current || settingsDialog.isBusy()) return;
-    isReplacing.current = true;
+    if (settingsDialog.isBusy()) return;
+    // Enter held in the dialog of the system goes on here after it closes.
+    ignoreHeldKey(window);
     const screenplayEditor: ScreenplayEditor = {
       read: () => readContent(editor),
       endWord: () => endWord(editor),
-      waitForWord: () => waitForWord(editor),
+      waitUntilFree: async () => {
+        // The question must not open over Settings.
+        do await waitForWord(editor);
+        while (settingsDialog.isBusy());
+      },
       load: (...content) => loadScreenplay(editor, ...content),
     };
-    try {
-      const hasReplaced = await (command === "new"
-        ? documentFile.startNew(screenplayEditor, question.ask, names)
-        : documentFile.open(screenplayEditor, question.ask, names));
-      if (!hasReplaced) return;
-      setReplacements((count) => count + 1);
-      scrollArea.current?.scrollTo(0, 0);
-      returnToPage(editor);
-    } finally {
-      isReplacing.current = false;
-    }
+    const hasReplaced = await (command === "new"
+      ? documentFile.startNew(screenplayEditor, question.ask, names)
+      : documentFile.open(screenplayEditor, question.ask, names));
+    if (!hasReplaced) return;
+    setReplacements((count) => count + 1);
+    scrollArea.current?.scrollTo(0, 0);
+    returnToPage(editor);
   };
 
   const names = {
@@ -100,7 +100,7 @@ export function App({ documentFile, setWindowTitle, settings }: AppServices) {
     runFileCommand(command);
   };
   const openSettings = (open: () => void) => {
-    if (!isReplacing.current) open();
+    if (!question.dialog.isOpen) open();
   };
   const onShortcut = useEffectEvent((command: FileCommand | "settings") => {
     if (command === "settings") openSettings(settingsDialog.open);

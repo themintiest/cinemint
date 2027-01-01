@@ -77,7 +77,7 @@ function open(stub: Partial<FileStore> = {}) {
   const editor = {
     read: vi.fn(() => typed),
     endWord: vi.fn<ScreenplayEditor["endWord"]>(() => Promise.resolve()),
-    waitForWord: vi.fn<ScreenplayEditor["waitForWord"]>(() =>
+    waitUntilFree: vi.fn<ScreenplayEditor["waitUntilFree"]>(() =>
       Promise.resolve(),
     ),
     load: vi.fn<ScreenplayEditor["load"]>((elements) => {
@@ -970,7 +970,7 @@ describe.each(["startNew", "openFile"] as const)(
     test("text typed after the answer is asked about again", async () => {
       const { screenplay } = await withChanges();
       screenplay.ask.mockImplementationOnce(() => {
-        screenplay.editor.waitForWord.mockImplementationOnce(() => {
+        screenplay.editor.waitUntilFree.mockImplementationOnce(() => {
           screenplay.type("Mưa rất to");
           return Promise.resolve();
         });
@@ -1068,4 +1068,72 @@ test("a file that changes during the question is opened as it is then", async ()
   screenplay.type("Bão tan");
   await screenplay.save();
   expect(screenplay.problem()).toBeNull();
+});
+
+test("a file that was saved while it was being read is not opened with its old text", async () => {
+  const screenplay = open();
+  screenplay.files.set(OTHER_PATH, fileWith("Bão"));
+  const old = await screenplay.memory.read(OTHER_PATH);
+  const reading = later<typeof old>();
+  const read = vi.fn<FileStore["read"]>((path) => screenplay.memory.read(path));
+  read.mockReturnValueOnce(reading.promise);
+  screenplay.fileStore.read = read;
+  const opened = screenplay.openFile();
+  await vi.waitFor(() => expect(read).toHaveBeenCalled());
+
+  screenplay.type("Gió");
+  screenplay.chooseSavePath.mockResolvedValueOnce(
+    screenplay.placeAt(OTHER_PATH),
+  );
+  expect(await screenplay.saveAs()).toBe(true);
+  reading.finish(old);
+  expect(await opened).toBe(false);
+  expect(screenplay.text()).toBe("Gió");
+  expect(screenplay.status()).toBe("saved");
+  await screenplay.save();
+  expect(screenplay.problem()).toBeNull();
+});
+
+test.each(["answers", "fails"])(
+  "a drive that %s too late does not hold up the next file, or replace it",
+  async (end) => {
+    const screenplay = open();
+    screenplay.files.set(OTHER_PATH, fileWith("Bão"));
+    screenplay.files.set(PATH, fileWith("Gió"));
+    const found = await screenplay.memory.read(OTHER_PATH);
+    let finish = () => {};
+    const read = vi.fn<FileStore["read"]>((path) =>
+      screenplay.memory.read(path),
+    );
+    read.mockReturnValueOnce(
+      new Promise((resolve, reject) => {
+        finish = () =>
+          end === "answers" ? resolve(found) : reject(new Error("unavailable"));
+      }),
+    );
+    screenplay.fileStore.read = read;
+    const first = screenplay.openFile();
+    await vi.waitFor(() => expect(read).toHaveBeenCalled());
+
+    screenplay.chooseOpenPath.mockResolvedValueOnce(PATH);
+    expect(await screenplay.openFile()).toBe(true);
+    finish();
+    expect(await first).toBe(false);
+    expect(screenplay.text()).toBe("Gió");
+    expect(screenplay.file()?.path).toBe(PATH);
+    expect(screenplay.openProblem()).toBeNull();
+  },
+);
+
+test("another New or Open during the question does nothing", async () => {
+  const screenplay = open();
+  screenplay.type("Gió");
+  const answer = later<"dontSave">();
+  screenplay.ask.mockReturnValueOnce(answer.promise);
+  const first = screenplay.startNew();
+  await vi.waitFor(() => expect(screenplay.ask).toHaveBeenCalled());
+  expect(await screenplay.openFile()).toBe(false);
+  expect(screenplay.chooseOpenPath).not.toHaveBeenCalled();
+  answer.finish("dontSave");
+  expect(await first).toBe(true);
 });
