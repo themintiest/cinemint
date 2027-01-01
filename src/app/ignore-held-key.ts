@@ -13,10 +13,10 @@ export function ignoreHeldKey(window: Window): void {
     event.stopImmediatePropagation();
   };
   const stop = () => {
-    window.removeEventListener("keydown", onKeyDown, true);
-    window.removeEventListener("keyup", stop, true);
+    window.removeEventListener("keydown", onKeyDown, { capture: true });
+    window.removeEventListener("keyup", stop, { capture: true });
   };
   // Before the editor, which listens on the page.
-  window.addEventListener("keydown", onKeyDown, true);
-  window.addEventListener("keyup", stop, true);
+  window.addEventListener("keydown", onKeyDown, { capture: true });
+  window.addEventListener("keyup", stop, { capture: true });
 }
