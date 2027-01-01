@@ -6,12 +6,14 @@ export interface PageStyle {
   fontFamily: string;
   fontSizePt: number;
   pageSize: PageSize;
+  showSceneNumbers: boolean;
 }
 
 export const DEFAULT_PAGE_STYLE: Readonly<PageStyle> = {
   fontFamily: "Courier New",
   fontSizePt: 12,
   pageSize: "A4",
+  showSceneNumbers: true,
 };
 
 /** Comes with the app and replaces a font that is missing. */

@@ -1,13 +1,21 @@
 // A release build on Windows would otherwise open a console window beside the app.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod commands;
 mod settings;
+mod text_file;
 
 fn main() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .manage(commands::ChosenFiles::default())
         .invoke_handler(tauri::generate_handler![
+            commands::choose_save_path,
+            commands::is_same_file,
+            commands::read_text_file,
+            commands::write_text_file,
             settings::read_settings,
-            settings::write_settings
+            settings::write_settings,
         ])
         .run(tauri::generate_context!())
         .expect("the app could not start");

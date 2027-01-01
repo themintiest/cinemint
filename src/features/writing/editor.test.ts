@@ -11,10 +11,10 @@ import { describe, expect, test } from "vitest";
 
 import { ELEMENT_TYPES, type ElementType } from "../../core/element-types";
 import type { ScreenplayElement } from "../../core/screenplay";
+import { readContent } from "./content";
 import { fromEditorDocument, toEditorContent } from "./conversion";
 import { editorExtensions, selectAllText } from "./editor-extensions";
 import { elementNodes } from "./elements-in-document";
-import { readElements } from "./read-elements";
 import { selectedElementType, setElementType } from "./set-element-type";
 import { uniqueElementIds } from "./unique-element-ids";
 
@@ -104,8 +104,8 @@ describe("conversion", () => {
   test("the list outside the editor is a copy", () => {
     const state = open(screenplay);
     const editor = { state } as Editor;
-    (readElements(editor) as ScreenplayElement[]).pop();
-    expect(readElements(editor)).toEqual(screenplay);
+    (readContent(editor).elements as ScreenplayElement[]).pop();
+    expect(readContent(editor).elements).toEqual(screenplay);
   });
 });
 

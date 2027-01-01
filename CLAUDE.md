@@ -2,7 +2,7 @@
 
 Offline desktop app for writing screenplays, Vietnamese first. Tauri 2, React, TypeScript, Vite, pnpm. Each screenplay is one `.scrx` JSON file that the writer owns. GPL-3.0-or-later.
 
-**Current stage: milestone 1 (Foundation), with spike B in parallel. The writer can type and change lines between the nine elements; nothing is saved yet.** Update this line when the stage changes.
+**Current stage: milestone 1 (Foundation), with spike B in parallel. The writer can type, change lines between the nine elements, and save with Save and Save As; a saved file cannot be opened yet.** Update this line when the stage changes.
 
 ## Sources of truth
 
@@ -87,7 +87,7 @@ These four matter in every task:
 | `pnpm check:deps` | Dependency rules 1 to 3 of spec section 7.3, in `.dependency-cruiser.js` |
 | `pnpm check:colors` | Color values and palette names outside `src/shared/theme`, in `scripts/check-colors.js` |
 | `pnpm check:licenses` | Licenses of all npm packages, in `scripts/check-npm-licenses.js`, and Rust crates, in `src-tauri/deny.toml` |
-| `pnpm test` | Vitest, including equal keys in `vi.json` and `en.json`, and the contrast of the color tokens. Files named `*.browser.test.tsx` run in a real browser, for focus, selection and input methods: WebKit on macOS, otherwise Chromium, and both with `ALL_BROWSERS=1` |
+| `pnpm test` | Builds the bridge to the file commands in Rust, `src-tauri/examples/file_store_bridge.rs`, then runs Vitest, including equal keys in `vi.json` and `en.json`, and the contrast of the color tokens. Files named `*.browser.test.tsx` run in a real browser, for focus, selection and input methods: WebKit on macOS, otherwise Chromium, and both with `ALL_BROWSERS=1` |
 | `pnpm test:browsers` | Installs the two browsers for `pnpm test`; needed once, and after an update of `playwright` |
 | `pnpm check:rust` | Clippy and `cargo test` |
 | `pnpm format` | Fixes formatting; `pnpm check:lint --fix` fixes import order |

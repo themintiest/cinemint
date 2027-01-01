@@ -44,7 +44,10 @@ export function useDialogOverPage(editor: Editor | null): DialogOverPage {
     },
     [editor],
   );
-  const open = useCallback(() => start(null), [start]);
+  const open = useCallback(() => {
+    // Nothing would end the word, so the dialog would open at a random moment.
+    if (!editor?.view.composing) start(null);
+  }, [editor, start]);
 
   const comeBack = useRef<() => void>(null);
   // Before the dialog takes the focus.

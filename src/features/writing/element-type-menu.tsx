@@ -5,9 +5,11 @@ import { useRef } from "react";
 import { useTranslation } from "react-i18next";
 
 import { ELEMENT_TYPES, type ElementType } from "../../core/element-types";
-import { TYPE_SHORTCUTS } from "../../core/shortcuts";
 import { KEYBOARD_PLATFORM } from "../../shared/keyboard";
+import { ShortcutLabel } from "../../shared/ui/shortcut-label";
+import { returnToPage } from "./leave-page";
 import { selectedElementType, setElementType } from "./set-element-type";
+import { typeShortcut } from "./type-shortcuts";
 
 /** Shows the type of the selected elements, and changes it. */
 export function ElementTypeMenu({ editor }: { editor: Editor }) {
@@ -53,9 +55,7 @@ export function ElementTypeMenu({ editor }: { editor: Editor }) {
             finalFocus={() => {
               // A click on the page closes the menu and already has the focus.
               if (!hasChosen.current) return !editor.view.hasFocus();
-              // The writer goes on typing. Focusing the element alone would
-              // leave the cursor of the webview elsewhere than the selection.
-              editor.view.focus();
+              returnToPage(editor);
               return false;
             }}
           >
@@ -75,7 +75,9 @@ export function ElementTypeMenu({ editor }: { editor: Editor }) {
                   <span className="col-start-2">
                     {t(`elementType.${type}`)}
                   </span>
-                  <ShortcutLabel letter={TYPE_SHORTCUTS[type]} />
+                  <ShortcutLabel
+                    shortcut={typeShortcut(type, KEYBOARD_PLATFORM)}
+                  />
                   <span className="col-span-2 col-start-2 text-xs text-muted-foreground empty:hidden">
                     {t(`elementDescription.${type}`)}
                   </span>
@@ -86,15 +88,5 @@ export function ElementTypeMenu({ editor }: { editor: Editor }) {
         </Menu.Positioner>
       </Menu.Portal>
     </Menu.Root>
-  );
-}
-
-function ShortcutLabel({ letter }: { letter: string | undefined }) {
-  const { t } = useTranslation();
-  if (!letter) return null;
-  return (
-    <kbd className="pl-4 font-sans text-xs text-muted-foreground">
-      {t(`shortcut.${KEYBOARD_PLATFORM}`, { key: letter.toUpperCase() })}
-    </kbd>
   );
 }

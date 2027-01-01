@@ -13,6 +13,7 @@ const style = (
   fontSizePt: number,
   fontFamily?: string,
 ) => ({
+  ...DEFAULT_PAGE_STYLE,
   pageSize,
   fontSizePt,
   fontFamily: fontFamily ?? DEFAULT_PAGE_STYLE.fontFamily,

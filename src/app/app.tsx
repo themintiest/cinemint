@@ -1,36 +1,42 @@
-import { useEffect, useState } from "react";
+import type { Editor } from "@tiptap/react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { BUNDLED_FONT, DEFAULT_PAGE_STYLE } from "../core/page-style";
+import { BUNDLED_FONT } from "../core/page-style";
 import { blankElements } from "../core/screenplay";
-import { FIXED_SHORTCUTS } from "../core/shortcuts";
 import {
-  SettingsButton,
-  SettingsDialog,
-  type SettingsService,
-} from "../features/settings";
+  type DocumentFile,
+  SaveProblemNotice,
+  saveStatus,
+  SaveStatusLabel,
+  useDocumentFile,
+} from "../features/document-file";
+import { SettingsButton, SettingsDialog } from "../features/settings";
 import {
   ElementTypeMenu,
   MissingFontNotice,
+  readContent,
+  returnToPage,
   ScreenplayPage,
   UndoRedoButtons,
+  useContent,
   useDialogOverPage,
   useFontIsMissing,
   useScreenplayEditor,
 } from "../features/writing";
 import { KEYBOARD_PLATFORM } from "../shared/keyboard";
-import { onWindowShortcut } from "./window-shortcut";
+import type { AppServices } from "./composition";
+import { type FileCommand, FileMenu } from "./file-menu";
+import { SideBar } from "./side-bar";
+import { listenForShortcuts } from "./window-shortcuts";
 
-interface AppProps {
-  setWindowTitle: (title: string) => Promise<void>;
-  settings: SettingsService;
-}
-
-export function App({ setWindowTitle, settings }: AppProps) {
+export function App({ documentFile, setWindowTitle, settings }: AppServices) {
   const { t } = useTranslation();
-  const title = t("window.title", { name: t("screenplay.untitled") });
+  const { file, pageStyle, problem } = useDocumentFile(documentFile);
+  const title = t("window.title", {
+    name: file?.name ?? t("screenplay.untitled"),
+  });
   const [initialElements] = useState(blankElements);
-  const [pageStyle] = useState(DEFAULT_PAGE_STYLE);
   const editor = useScreenplayEditor(initialElements, pageStyle);
   // Only the screen changes. The screenplay keeps the font it was written in.
   const fontIsMissing = useFontIsMissing(pageStyle.fontFamily);
@@ -40,36 +46,66 @@ export function App({ setWindowTitle, settings }: AppProps) {
     void setWindowTitle(title);
   }, [setWindowTitle, title]);
 
+  const runFileCommand = (command: FileCommand) => {
+    if (!editor) return;
+    void documentFile[command](() => readContent(editor), {
+      untitled: t("screenplay.untitled"),
+      fileType: t("file.type"),
+    });
+  };
+  /** For a button that disappears or a menu that closes. */
+  const clickFileCommand = (command: FileCommand) => {
+    if (editor) returnToPage(editor);
+    runFileCommand(command);
+  };
   const settingsDialog = useDialogOverPage(editor);
-  const openSettings = settingsDialog.open;
+  const onShortcut = useEffectEvent((command: FileCommand | "settings") => {
+    if (command === "settings") settingsDialog.open();
+    else runFileCommand(command);
+  });
   useEffect(
     () =>
-      onWindowShortcut(
+      listenForShortcuts(
         window,
-        FIXED_SHORTCUTS[KEYBOARD_PLATFORM].settings,
-        openSettings,
+        KEYBOARD_PLATFORM,
+        ["save", "saveAs", "settings"],
+        (command) => onShortcut(command),
       ),
-    [openSettings],
+    [],
   );
 
   return (
     <div className="flex h-screen">
-      <div className="flex w-[78px] shrink-0 flex-col justify-end bg-card p-2">
+      <SideBar>
+        <FileMenu onCommand={clickFileCommand} />
         <SettingsButton trigger={settingsDialog.trigger} />
-      </div>
+      </SideBar>
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="grid h-[53px] shrink-0 grid-cols-[1fr_auto_1fr] items-center bg-chrome px-3">
           {editor && (
             <>
-              <div className="col-start-2">
-                <ElementTypeMenu editor={editor} />
-              </div>
+              <EditorSaveStatus
+                documentFile={documentFile}
+                editor={editor}
+                onSave={() => clickFileCommand("save")}
+              />
+              <ElementTypeMenu editor={editor} />
               <div className="justify-self-end">
                 <UndoRedoButtons editor={editor} />
               </div>
             </>
           )}
         </header>
+        {problem && (
+          <SaveProblemNotice
+            onClose={() => {
+              if (editor) returnToPage(editor);
+              documentFile.closeProblem();
+            }}
+            onSaveAs={() => clickFileCommand("saveAs")}
+            problem={problem}
+          />
+        )}
         {fontIsMissing && (
           <MissingFontNotice
             editor={editor}
@@ -92,4 +128,21 @@ export function App({ setWindowTitle, settings }: AppProps) {
       />
     </div>
   );
+}
+
+interface EditorSaveStatusProps {
+  documentFile: DocumentFile;
+  editor: Editor;
+  onSave: () => void;
+}
+
+/** A component of its own, so that typing renders nothing else again. */
+function EditorSaveStatus({
+  documentFile,
+  editor,
+  onSave,
+}: EditorSaveStatusProps) {
+  const state = useDocumentFile(documentFile);
+  const status = useContent(editor, (content) => saveStatus(state, content));
+  return <SaveStatusLabel onSave={onSave} status={status} />;
 }

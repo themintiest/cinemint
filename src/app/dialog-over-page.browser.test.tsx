@@ -7,6 +7,8 @@ import { I18nextProvider } from "react-i18next";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { cdp, page, server, userEvent } from "vitest/browser";
 
+import { createDocumentFile } from "../features/document-file";
+import { createMemoryFileStore } from "../features/document-file/memory-file-store";
 import { openSettings } from "../features/settings";
 import { inMemorySettingsStore } from "../features/settings/in-memory-settings-store";
 import { createTranslations } from "../shared/i18n/i18n";
@@ -58,11 +60,24 @@ beforeEach(async () => {
   const settings = await openSettings(inMemorySettingsStore(), {
     language: "en",
   });
+  const documentFile = createDocumentFile({
+    // Every save fails, which shows the notice.
+    fileStore: {
+      ...createMemoryFileStore(new Map()),
+      write: () => Promise.resolve({ status: "failed", reason: "diskFull" }),
+    },
+    chooseSavePath: () => Promise.resolve({ path: "a.scrx", hash: null }),
+    isSameFile: () => Promise.resolve(false),
+  });
   root = createRoot(container);
   root.render(
     <StrictMode>
       <I18nextProvider i18n={createTranslations("en")}>
-        <App setWindowTitle={() => Promise.resolve()} settings={settings} />
+        <App
+          documentFile={documentFile}
+          setWindowTitle={() => Promise.resolve()}
+          settings={settings}
+        />
       </I18nextProvider>
     </StrictMode>,
   );
@@ -275,3 +290,38 @@ test.runIf(server.browser === "chromium")(
     await expect.poll(text).toBe(`${TEXT} Việt`);
   },
 );
+
+test.each([
+  ["Save in the File menu", "File", "{Enter}", "{Enter>20/}"],
+  ["a type in the type menu", "Line type: Action", "{Enter}", "{Enter>20/}"],
+])(
+  "Enter held on %s does not reach the page",
+  async (_name, name, open, hold) => {
+    await selectLetters();
+    const button = page.getByRole("button", { name, exact: true });
+    (button.element() as HTMLElement).focus();
+    await type(open);
+    await expect.element(page.getByRole("menu")).toBeVisible();
+    await expect
+      .poll(() => document.activeElement?.getAttribute("role"))
+      .toMatch(/^menuitem/);
+    await type(hold);
+    await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
+    await expect.element(screenplay).toHaveFocus();
+    expect(text()).toBe(TEXT);
+    // The type menu made the line a Scene Heading, which shows capitals.
+    expect(selected()?.toLowerCase()).toBe("rơi");
+  },
+);
+
+test("Enter held on Close of a failed save does not reach the page", async () => {
+  await selectLetters();
+  await type(`{${MODIFIER}>}s{/${MODIFIER}}`);
+  await expect.element(page.getByRole("alert")).toBeVisible();
+  (closeButton.element() as HTMLElement).focus();
+  await type("{Enter>20/}");
+  await expect.element(page.getByRole("alert")).not.toBeInTheDocument();
+  await expect.element(screenplay).toHaveFocus();
+  expect(text()).toBe(TEXT);
+  expect(selected()).toBe("rơi");
+});

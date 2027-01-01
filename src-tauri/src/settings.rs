@@ -1,14 +1,15 @@
 //! The settings file in the app data folder. The webview cannot name another
 //! file, and only the interface knows what the content means.
 
-use std::fs::{self, File};
-use std::io::{self, ErrorKind, Write};
+use std::fs;
+use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
 use tauri::{AppHandle, Manager};
 
+use crate::text_file::{self, WriteResult};
+
 const FILE_NAME: &str = "settings.json";
-const TEMPORARY_FILE_NAME: &str = "settings.json.tmp";
 
 /// Gives `None` when there is no file yet.
 #[tauri::command(async)]
@@ -18,7 +19,7 @@ pub fn read_settings(app: AppHandle) -> Result<Option<String>, ()> {
 
 #[tauri::command(async)]
 pub fn write_settings(app: AppHandle, content: String) -> Result<(), ()> {
-    write(&folder(&app)?, &content).map_err(drop)
+    write(&folder(&app)?, &content)
 }
 
 fn folder(app: &AppHandle) -> Result<PathBuf, ()> {
@@ -34,23 +35,14 @@ fn read(folder: &Path) -> io::Result<Option<String>> {
     }
 }
 
-/// Replaces the file in one step, so that a crash leaves the old or the new one.
-fn write(folder: &Path, content: &str) -> io::Result<()> {
-    fs::create_dir_all(folder)?;
-    let temporary = folder.join(TEMPORARY_FILE_NAME);
-    let result = write_and_flush(&temporary, content)
-        .and_then(|()| fs::rename(&temporary, folder.join(FILE_NAME)));
-    if result.is_err() {
-        // The first error is the one to report.
-        let _ = fs::remove_file(&temporary);
+fn write(folder: &Path, content: &str) -> Result<(), ()> {
+    fs::create_dir_all(folder).map_err(drop)?;
+    let path = folder.join(FILE_NAME);
+    let current = text_file::look_at(&path).ok_or(())?;
+    match text_file::write(&path, content, current.hash.as_deref()) {
+        WriteResult::Saved { .. } => Ok(()),
+        WriteResult::Conflict { .. } | WriteResult::Failed { .. } => Err(()),
     }
-    result
-}
-
-fn write_and_flush(path: &Path, content: &str) -> io::Result<()> {
-    let mut file = File::create(path)?;
-    file.write_all(content.as_bytes())?;
-    file.sync_all()
 }
 
 #[cfg(test)]
