@@ -5,12 +5,12 @@ import { useTranslation } from "react-i18next";
 
 import {
   redo,
-  runInEditor,
   runOutsideEditor,
   stepsToRedo,
   stepsToUndo,
   undo,
 } from "./undo-redo";
+import { runInEditor } from "./window-keys";
 
 interface StepButtonProps {
   editor: Editor;

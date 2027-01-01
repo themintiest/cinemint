@@ -7,7 +7,6 @@ import {
   undo as undoInHistory,
   undoDepth,
 } from "@tiptap/pm/history";
-import { keydownHandler } from "@tiptap/pm/keymap";
 import {
   type Command,
   type EditorState,
@@ -24,6 +23,7 @@ import {
   endOwnSteps,
   separateSelection,
 } from "./own-step";
+import { KEYBOARD_PLATFORM, windowKeys } from "./window-keys";
 
 const STEPS_KEPT = 1000;
 
@@ -112,66 +112,14 @@ function undoFromWebview() {
   });
 }
 
-const TEXT_FIELD = "input, textarea, [contenteditable]";
-const POPUP = '[role="menu"], [role="dialog"]';
-
-/**
- * The keys work in the whole window, for example after a click beside the page,
- * except in another text field, which has its own undo. An open menu or dialog
- * covers the page, so the keys do nothing there.
- */
 export function undoRedoKeys(platform: KeyboardPlatform): Plugin {
   const { undo: undoKeys, redo: redoKeys } = FIXED_SHORTCUTS[platform];
-  const handleKeyDown = keydownHandler(
+  return windowKeys(
     Object.fromEntries([
-      ...undoKeys.map((key) => [key, takeKey(undo)] as const),
-      ...redoKeys.map((key) => [key, takeKey(redo)] as const),
+      ...undoKeys.map((key) => [key, undo] as const),
+      ...redoKeys.map((key) => [key, redo] as const),
     ]),
   );
-  const ignoreKey = keydownHandler(
-    Object.fromEntries(
-      [...undoKeys, ...redoKeys].map((key) => [key, () => true]),
-    ),
-  );
-  return new Plugin({
-    props: { handleKeyDown },
-    view(view) {
-      const window = view.dom.ownerDocument.defaultView;
-      const onKeyDown = (event: KeyboardEvent) => {
-        const { target } = event;
-        if (event.defaultPrevented) return;
-        const isIn = (selector: string) =>
-          target instanceof Element && target.closest(selector) !== null;
-        // The page is a text field too: the editor has handled its keys.
-        if (isIn(TEXT_FIELD)) return;
-        // Ignored, not left alone: the webview would send its own undo.
-        const handle = isIn(POPUP) ? ignoreKey : handleKeyDown;
-        if (handle(view, event)) event.preventDefault();
-      };
-      window?.addEventListener("keydown", onKeyDown);
-      return {
-        destroy: () => window?.removeEventListener("keydown", onKeyDown),
-      };
-    },
-  });
-}
-
-/**
- * Keeps the key also when there is nothing to undo or redo. Otherwise
- * ProseMirror would try Ctrl+Shift+Z again as Ctrl+Z when Caps Lock is on.
- */
-function takeKey(command: Command): Command {
-  return (_state, _dispatch, view) => {
-    if (!view || view.composing) return false;
-    runInEditor(command, view);
-    return true;
-  };
-}
-
-/** Runs a command with the focus on the page, without which it cannot scroll. */
-export function runInEditor(command: Command, view: EditorView): void {
-  if (!view.hasFocus()) view.focus();
-  command(view.state, view.dispatch, view);
 }
 
 /**
@@ -204,8 +152,6 @@ function watchCompositionStart(composition: CompositionState) {
     },
   });
 }
-
-const platform = /Mac/.test(navigator.platform) ? "macos" : "windows";
 
 /**
  * Tiptap's undo history with our keys and steps. These must be the first
@@ -241,6 +187,9 @@ export const undoRedo: Extensions = [
   Extension.create({
     name: "undoRedoControls",
     // Before the history, which handles the undo of the webview in its own way.
-    addProseMirrorPlugins: () => [undoRedoKeys(platform), undoFromWebview()],
+    addProseMirrorPlugins: () => [
+      undoRedoKeys(KEYBOARD_PLATFORM),
+      undoFromWebview(),
+    ],
   }),
 ];

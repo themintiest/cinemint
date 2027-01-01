@@ -14,8 +14,10 @@ import { ELEMENT_NODE } from "./elements-in-document";
 import { pressEnter, pressShiftEnter, pressTab } from "./enter-and-tab";
 import { inlinePastedStyles } from "./inline-pasted-styles";
 import { ownStep } from "./own-step";
+import { typeShortcutKeys } from "./type-shortcuts";
 import { undoRedo } from "./undo-redo";
 import { uniqueElementIds } from "./unique-element-ids";
+import { KEYBOARD_PLATFORM } from "./window-keys";
 
 const Document = Node.create({
   name: "doc",
@@ -83,6 +85,7 @@ const Editing = Extension.create({
   name: "editing",
   addProseMirrorPlugins: () => [
     uniqueElementIds(),
+    typeShortcutKeys(KEYBOARD_PLATFORM),
     keymap({
       ...baseKeys,
       Enter: pressEnter,

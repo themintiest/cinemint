@@ -33,6 +33,10 @@
     "untitled": "Kịch bản chưa đặt tên",
     "text": "Nội dung kịch bản"
   },
+  "shortcut": {
+    "windows": "Ctrl+{{key}}",
+    "macos": "⌘{{key}}"
+  },
   "typeMenu": {
     "label": "Loại dòng: {{type}}",
     "mixed": "Nhiều loại"

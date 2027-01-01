@@ -303,6 +303,7 @@ describe("a command is a step of its own between quick typing", () => {
     ["Enter", (writer) => writer.press("Enter")],
     ["Tab", (writer) => writer.press("Tab")],
     ["Shift+Enter", (writer) => writer.press("Shift-Enter")],
+    ["a type shortcut", (writer) => writer.press("Ctrl-t")],
     ["a type change", (writer) => writer.run(setElementType("dialogue"))],
   ];
 
