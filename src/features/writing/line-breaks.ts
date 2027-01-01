@@ -22,9 +22,12 @@ import { type ElementNode, elementNodes } from "./elements-in-document";
 const SAFE_WORD =
   /^[([{]*["'“‘«]*[\p{Script=Latin}\p{M}\d.,:;'’]*[.,:;!?…)\]}"'”’»]*$/u;
 
-/** Letters wider than one character of a Courier font, which lacks them. */
+/**
+ * Letters that are up to twice as wide as one of a Courier font: those of East
+ * Asia, with their punctuation and full-width forms, and emoji.
+ */
 const WIDE_LETTER =
-  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Extended_Pictographic}]/u;
+  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u3000-\u303f\uff01-\uff60\p{Emoji_Presentation}\p{Regional_Indicator}\ufe0f]/u;
 
 export interface MarkedWord {
   from: number;
@@ -38,10 +41,8 @@ export function wordsToMark(element: Node, pageStyle: PageStyle): MarkedWord[] {
   const { parentheses } = ELEMENT_STYLES[type];
   const text = element.textContent;
   // The ")" counts, and so does the "(", which stands beside every line.
-  const pieces = wordPieces(
-    parentheses ? `${text})` : text,
-    charactersPerLine(type, pageStyle) - (parentheses ? 1 : 0),
-  );
+  const columns = charactersPerLine(type, pageStyle) - (parentheses ? 1 : 0);
+  const pieces = wordPieces(parentheses ? `${text})` : text, columns);
 
   const marked: MarkedWord[] = [];
   let isCutBefore = false;
@@ -50,8 +51,10 @@ export function wordsToMark(element: Node, pageStyle: PageStyle): MarkedWord[] {
     const isPartOfLongWord = isCut || isCutBefore;
     isCutBefore = isCut;
     const word = text.slice(from, to);
-    // The webview cannot fit these by count, so it wraps them by width.
-    if (WIDE_LETTER.test(word)) continue;
+    // The count does not say whether these fit. A word that may be too wide is
+    // left to the webview, which wraps it by width.
+    const mayBeTooWide = isPartOfLongWord || word.length * 2 > columns;
+    if (mayBeTooWide && WIDE_LETTER.test(word)) continue;
     // One character alone, such as a dash between spaces, has no inside.
     const isSafe = word.length < 2 || SAFE_WORD.test(word);
     if (from === to || (!isPartOfLongWord && isSafe)) continue;

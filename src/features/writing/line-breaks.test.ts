@@ -52,6 +52,10 @@ describe("words that need help", () => {
     "và/hoặc",
     "a|b",
     "ngoan\u00adngoãn",
+    "Coca-Cola®",
+    "và-♥-rồi",
+    "Lan-Mai🙂",
+    "漢-字",
   ])("%j stays in one piece", (text) => {
     expect(marked("action", { text: `Một ${text} hai` })).toEqual([text]);
   });
@@ -95,8 +99,24 @@ describe("words that need help", () => {
     ]);
   });
 
-  test("letters that are wider than one character are left to the webview", () => {
-    expect(marked("action", { text: "漢".repeat(80) })).toEqual([]);
+  test("a long word with letters wider than one character is left to the webview", () => {
+    for (const letter of [
+      "漢",
+      "か",
+      "한",
+      "Ａ",
+      "！",
+      "、",
+      "🙂",
+      "🇻🇳",
+      "❤️",
+    ]) {
+      // Fewer letters than the count, and still too wide for the line.
+      expect(marked("dialogue", { text: letter.repeat(30) })).toEqual([]);
+      expect(marked("dialogue", { text: letter.repeat(80) })).toEqual([]);
+    }
+    // These have the width of every other letter.
+    expect(marked("dialogue", { text: "®".repeat(40) })).toHaveLength(2);
   });
 });
 
