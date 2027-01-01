@@ -5,18 +5,14 @@
  */
 export function ignoreHeldKey(window: Window): void {
   const onKeyDown = (event: KeyboardEvent) => {
-    if (!event.repeat) {
-      stop();
+    if (event.repeat) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
       return;
     }
-    event.preventDefault();
-    event.stopImmediatePropagation();
-  };
-  const stop = () => {
     window.removeEventListener("keydown", onKeyDown, { capture: true });
-    window.removeEventListener("keyup", stop, { capture: true });
   };
-  // Before the editor, which listens on the page.
+  // Before the editor, which listens on the page. The release of a key does not
+  // end this, because it can be another key than the one held down.
   window.addEventListener("keydown", onKeyDown, { capture: true });
-  window.addEventListener("keyup", stop, { capture: true });
 }
