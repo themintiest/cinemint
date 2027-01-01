@@ -21,6 +21,7 @@ import {
   deletesSelection,
   separateSelection,
 } from "./own-step";
+import { insertPlainText } from "./paste-plain-text";
 import { setElementType } from "./set-element-type";
 import {
   redo,
@@ -96,10 +97,31 @@ class Writer {
   type(text: string, composition?: number) {
     for (const letter of text) {
       this.wait(50);
+      if (composition === undefined && this.typesOverLines(letter)) continue;
       const tr = this.state.tr.insertText(letter);
       if (composition !== undefined) tr.setMeta("composition", composition);
       this.dispatch(tr);
     }
+  }
+
+  /** The editor asks its plugins first when a letter replaces a selection. */
+  typesOverLines(letter: string) {
+    const { from, to } = this.state.selection;
+    return this.state.plugins.some((plugin) =>
+      plugin.props.handleTextInput?.call(
+        plugin,
+        this.view,
+        from,
+        to,
+        letter,
+        () => this.state.tr,
+      ),
+    );
+  }
+
+  paste(text: string) {
+    this.wait(50);
+    this.run(insertPlainText(text));
   }
 
   /** The editor deletes selected lines itself before a word is composed. */
@@ -227,12 +249,14 @@ describe("typing", () => {
     },
   );
 
-  test.each<[name: string, from: number, line: number, offset: number]>([
-    ["the middle of two lines", 1, 1, 2],
-    ["the start of a line", 0, 1, 0],
-    ["the start of a line to the middle of the next", 0, 1, 2],
-    ["whole lines", 0, 2, 3],
-  ])("over several lines is one step: %s", (_name, from, line, offset) => {
+  test.each<
+    [name: string, from: number, line: number, offset: number, id: string]
+  >([
+    ["the middle of two lines", 1, 1, 2, "1"],
+    ["the start of a line", 0, 1, 0, "2"],
+    ["the start of a line to the middle of the next", 0, 1, 2, "2"],
+    ["whole lines", 0, 2, 3, "1"],
+  ])("over several lines is one step: %s", (_name, from, line, offset, id) => {
     for (const isComposed of [false, true]) {
       const writer = new Writer([
         element("1", "action"),
@@ -245,9 +269,9 @@ describe("typing", () => {
       if (isComposed) writer.startComposition();
       writer.type("Mai", isComposed ? 1 : undefined);
       const replaced = writer.snapshot;
-      if (isComposed) {
-        expect(writer.elements[0]).toMatchObject({ id: "1", type: "action" });
-      }
+      // The line that still had text, or else the first one.
+      const type = id === "1" ? "action" : "shot";
+      expect(writer.elements[0]).toMatchObject({ id, type });
       writer.run(undo);
       expect(writer.snapshot).toEqual(selected);
       writer.run(redo);
@@ -310,6 +334,7 @@ describe("a command is a step of its own between quick typing", () => {
     ["Shift+Enter", (writer) => writer.press("Shift-Enter")],
     ["a type shortcut", (writer) => writer.press(TRANSITION_KEY)],
     ["a type change", (writer) => writer.run(setElementType("dialogue"))],
+    ["a paste", (writer) => writer.paste("một\nhai")],
   ];
 
   test.each(commands)("%s", (_name, act) => {
@@ -396,6 +421,35 @@ describe("a command is a step of its own between quick typing", () => {
     expect(writer.snapshot).toEqual(selected);
     writer.run(undo);
     expect(writer.texts).toEqual(["", "Gió.", "Đi."]);
+  });
+
+  test("joining two lines", () => {
+    const writer = new Writer([element("1", "action"), element("2", "shot")]);
+    writer.type("Mưa");
+    writer.select(writer.startOf(1));
+    writer.type("Gió");
+    writer.select(writer.startOf(1));
+    const typed = writer.snapshot;
+    writer.press("Backspace");
+    writer.type("x");
+    expect(writer.texts).toEqual(["MưaxGió"]);
+    writer.run(undo);
+    expect(writer.texts).toEqual(["MưaGió"]);
+    writer.run(undo);
+    expect(writer.snapshot).toEqual(typed);
+  });
+
+  test("an undo that removes the selected lines can be redone", () => {
+    const writer = new Writer([element("1", "action", "a")]);
+    writer.select(writer.startOf(0) + 1);
+    writer.paste("b\nc");
+    const pasted = writer.elements;
+    writer.select(writer.startOf(0) + 1, writer.startOf(1) + 1);
+    writer.run(undo);
+    expect(writer.texts).toEqual(["a"]);
+    expect(stepsToUndo(writer.state)).toBe(0);
+    writer.run(redo);
+    expect(writer.elements).toEqual(pasted);
   });
 
   test("two commands in a row are two steps", () => {
@@ -685,6 +739,7 @@ describe("a generated mix of edits", () => {
       () => writer.backspace(),
       () => writer.press("Delete"),
       () => writer.cut(),
+      () => writer.paste(pick(["Gió", "một\nhai", "(a)\n\n(b)\nc"])),
       () => writer.run(setElementType(pick(ELEMENT_TYPES))),
       () => writer.select(place()),
       () => writer.select(place(), place()),

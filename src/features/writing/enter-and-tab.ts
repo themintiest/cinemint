@@ -10,6 +10,7 @@ import { newId } from "../../core/new-id";
 import { splitElement } from "../../core/split-element";
 import { elementValues, toEditorAttributes } from "./conversion";
 import { elementNodes, selectedElementNodes } from "./elements-in-document";
+import { joinLines } from "./join-lines";
 import { ownStep } from "./own-step";
 import { changeElementType } from "./set-element-type";
 
@@ -26,8 +27,7 @@ export const pressEnter: Command = ownStep((state, dispatch, view) => {
     return true;
   }
 
-  // `deleteSelection` could remove the first line with its page break.
-  tr.delete(tr.selection.from, tr.selection.to);
+  joinLines(tr, tr.selection.from, tr.selection.to);
   const [line] = selectedElementNodes(tr.selection);
   if (!line) return false;
 

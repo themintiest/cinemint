@@ -6,6 +6,7 @@ import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import { ELEMENT_STYLES, type ElementType } from "../../core/element-types";
 import { charactersPerLine } from "../../core/page-measures";
 import type { PageStyle } from "../../core/page-style";
+import { AFTER_COMPOSING_MS } from "./composition";
 import { type ElementNode, elementNodes } from "./elements-in-document";
 
 // The webview wraps the lines itself, in boxes as wide as the count, and cuts a
@@ -123,9 +124,6 @@ function changedRange(tr: Transaction, earlier: Range | null): Range {
 }
 
 const lineBreaksKey = new PluginKey<LineBreaksState>("lineBreaks");
-
-/** Longer than the 20 ms in which the editor itself ends a composition. */
-const AFTER_COMPOSING_MS = 50;
 
 export function lineBreaks(pageStyle: PageStyle): Plugin<LineBreaksState> {
   const marksIn = (elements: ElementNode[]) =>
