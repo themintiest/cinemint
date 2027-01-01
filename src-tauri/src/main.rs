@@ -10,6 +10,7 @@ fn main() {
         .manage(commands::ChosenFiles::default())
         .invoke_handler(tauri::generate_handler![
             commands::choose_save_path,
+            commands::is_same_file,
             commands::read_text_file,
             commands::write_text_file,
         ])

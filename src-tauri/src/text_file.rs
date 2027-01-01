@@ -47,8 +47,6 @@ pub enum WriteResult {
 #[serde(rename_all = "camelCase")]
 pub struct Place {
     pub path: String,
-    /// The same for every way to write the path of one file.
-    pub real_path: String,
     /// `None` when there is no file, or when it cannot be read.
     pub hash: Option<String>,
 }
@@ -56,12 +54,32 @@ pub struct Place {
 /// Gives nothing for a path that cannot be sent as text: a lossy copy would
 /// be another file.
 pub fn look_at(path: &Path) -> Option<Place> {
-    let real_path = real_path(path);
     Some(Place {
         path: path.to_str()?.to_owned(),
-        hash: hash_of_file(&real_path).ok().flatten(),
-        real_path: real_path.to_str()?.to_owned(),
+        hash: hash_of_file(&real_path(path)).ok().flatten(),
     })
+}
+
+/// Compares the paths as the system stores them, not as they are written.
+pub fn is_same_file(path: &Path, other: &Path) -> bool {
+    match (fs::canonicalize(path), fs::canonicalize(other)) {
+        (Ok(path), Ok(other)) => path == other,
+        // Nothing is left to ask about, so compare the folders and the names.
+        (Err(_), Err(_)) => {
+            let [path, other] = [path, other].map(real_path);
+            path == other || (ignores_case() && folded(&path) == folded(&other))
+        }
+        _ => false,
+    }
+}
+
+/// What Windows and macOS do, unless somebody changed it for a folder or disk.
+fn ignores_case() -> bool {
+    cfg!(any(windows, target_os = "macos"))
+}
+
+fn folded(path: &Path) -> Option<String> {
+    path.to_str().map(str::to_lowercase)
 }
 
 /// The moments of a write at which a test can interfere.
@@ -436,22 +454,36 @@ mod tests {
     }
 
     #[test]
-    fn a_place_says_which_file_it_is_and_what_it_holds() {
+    fn a_place_says_what_the_file_holds() {
         let folder = folder();
         let path = folder.path().join(NAME);
-        let empty = look_at(&path).unwrap();
-        assert_eq!(empty.path, path.to_str().unwrap());
-        assert_eq!(empty.hash, None);
-
+        assert_eq!(look_at(&path).unwrap().hash, None);
         fs::write(&path, "cũ").unwrap();
+        let place = look_at(&path).unwrap();
+        assert_eq!(place.path, path.to_str().unwrap());
+        assert_eq!(place.hash, Some(hash("cũ".as_bytes())));
+    }
+
+    #[test]
+    fn a_file_is_the_same_however_its_path_is_written() {
+        let folder = folder();
+        let path = folder.path().join(NAME);
         let detour = folder
             .path()
             .join("..")
             .join(folder.path().file_name().unwrap());
-        let other = look_at(&detour.join(NAME)).unwrap();
-        assert_ne!(other.path, empty.path);
-        assert_eq!(other.real_path, empty.real_path);
-        assert_eq!(other.hash, Some(hash("cũ".as_bytes())));
+        let capitals = folder.path().join(NAME.to_uppercase());
+        for exists in [true, false] {
+            if exists {
+                fs::write(&path, "cũ").unwrap();
+            } else {
+                fs::remove_file(&path).unwrap();
+            }
+            assert!(is_same_file(&path, &path));
+            assert!(is_same_file(&path, &detour.join(NAME)));
+            assert_eq!(is_same_file(&path, &capitals), ignores_case());
+            assert!(!is_same_file(&path, &folder.path().join("Khác.scrx")));
+        }
     }
 
     #[test]

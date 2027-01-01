@@ -58,6 +58,11 @@ pub fn choose_save_path<R: Runtime>(
 }
 
 #[tauri::command(async)]
+pub fn is_same_file(chosen: State<'_, ChosenFiles>, path: PathBuf, other: PathBuf) -> bool {
+    chosen.contains(&path) && chosen.contains(&other) && text_file::is_same_file(&path, &other)
+}
+
+#[tauri::command(async)]
 pub fn read_text_file(
     chosen: State<'_, ChosenFiles>,
     path: PathBuf,

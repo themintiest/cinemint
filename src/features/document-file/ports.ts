@@ -29,8 +29,6 @@ export interface SavePathQuestion {
 export interface SavePlace {
   /** Exactly as the system gives it. */
   path: string;
-  /** Only for comparing: the same for every path to one file. */
-  realPath: string;
   /** The file that the writer agreed to replace. `null` when there was none. */
   hash: string | null;
 }
@@ -42,3 +40,9 @@ export interface SavePlace {
 export type ChooseSavePath = (
   question: SavePathQuestion,
 ) => Promise<SavePlace | null>;
+
+/**
+ * Whether two paths are the same file, however they are written, such as in
+ * another letter case. Also answers for a file that is gone.
+ */
+export type IsSameFile = (path: string, other: string) => Promise<boolean>;

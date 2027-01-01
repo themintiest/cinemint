@@ -13,6 +13,7 @@ import { createMemoryFileStore } from "./memory-file-store";
 import type {
   ChooseSavePath,
   FileStore,
+  IsSameFile,
   SavePlace,
   WriteResult,
 } from "./ports";
@@ -50,14 +51,20 @@ function open(stub: Partial<FileStore> = {}) {
     const content = files.get(path);
     return {
       path,
-      realPath: path.toLowerCase(),
       hash: content === undefined ? null : `hash of ${content}`,
     };
   };
   const chooseSavePath = vi.fn<ChooseSavePath>(() =>
     Promise.resolve(placeAt(PATH)),
   );
-  const documentFile = createDocumentFile({ fileStore, chooseSavePath });
+  const isSameFile = vi.fn<IsSameFile>((path, other) =>
+    Promise.resolve(path.toLowerCase() === other.toLowerCase()),
+  );
+  const documentFile = createDocumentFile({
+    fileStore,
+    chooseSavePath,
+    isSameFile,
+  });
   let typed = new TypedText("");
 
   return {
@@ -66,6 +73,7 @@ function open(stub: Partial<FileStore> = {}) {
     memory,
     chooseSavePath,
     placeAt,
+    isSameFile,
     documentFile,
     type: (text: string) => {
       typed = new TypedText(text);
@@ -239,36 +247,14 @@ describe("Save As", () => {
     expect(screenplay.status()).toBe("unsaved");
   });
 
-  test("that fails on the open file, which another program changed, leaves it unsaved", async () => {
-    const screenplay = open();
-    screenplay.type("Mưa");
-    await screenplay.save();
-    screenplay.files.set(PATH, "của người khác");
-    screenplay.chooseSavePath.mockResolvedValueOnce({
-      ...screenplay.placeAt(PATH),
-      // Another way to write the same path.
-      path: PATH.toUpperCase(),
-    });
-    screenplay.fileStore.write
-      .mockImplementationOnce((_path, ...args) =>
-        screenplay.memory.write(PATH, ...args),
-      )
-      .mockResolvedValueOnce({ status: "failed", reason: "diskFull" });
-    await screenplay.saveAs();
-    expect(screenplay.problem()?.reason).toBe("diskFull");
-    expect(screenplay.status()).toBe("unsaved");
-  });
-
   test("onto the open file that succeeded without an answer does not block Save", async () => {
     const screenplay = open();
     await screenplay.save();
     screenplay.type("một");
-    screenplay.fileStore.write
-      .mockImplementationOnce((...args) => screenplay.memory.write(...args))
-      .mockImplementationOnce(async (...args) => {
-        await screenplay.memory.write(...args);
-        return { status: "failed", reason: "unavailable" };
-      });
+    screenplay.fileStore.write.mockImplementationOnce(async (...args) => {
+      await screenplay.memory.write(...args);
+      return { status: "failed", reason: "unavailable" };
+    });
     await screenplay.saveAs();
     expect(screenplay.status()).toBe("unsaved");
 
@@ -286,10 +272,10 @@ describe("Save As", () => {
     const place = screenplay.placeAt(PATH);
     screenplay.chooseSavePath.mockResolvedValueOnce(place);
     await Promise.all([screenplay.save(), screenplay.saveAs()]);
-    expect(screenplay.fileStore.write).toHaveBeenCalledTimes(4);
+    expect(screenplay.fileStore.write).toHaveBeenCalledTimes(3);
     expect(screenplay.problem()).toBeNull();
     expect(screenplay.status()).toBe("saved");
-    expect(screenplay.document(PATH).id).not.toBe(id);
+    expect(screenplay.document(PATH).id).toBe(id);
   });
 
   test("changes nothing when the writer cancels", async () => {
@@ -526,5 +512,107 @@ describe("one at a time", () => {
     const screenplay = open();
     await Promise.all([screenplay.save(), screenplay.save()]);
     expect(screenplay.chooseSavePath).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("what the app knows about the file", () => {
+  type Command = "Save" | "Save As, same path" | "Save As, new path";
+  const commands: Command[] = [
+    "Save",
+    "Save As, same path",
+    "Save As, new path",
+  ];
+  const outsides = ["unchanged", "changed", "deleted"] as const;
+  const cases = commands.flatMap((command) =>
+    outsides.flatMap((outside) =>
+      [true, false].flatMap((works) =>
+        [true, false].map((typed) => ({ command, outside, works, typed })),
+      ),
+    ),
+  );
+
+  test.each(cases)(
+    "$command, file $outside, write works: $works, typed: $typed",
+    async ({ command, outside, works, typed }) => {
+      const screenplay = open();
+      screenplay.type("một");
+      await screenplay.save();
+      const before = screenplay.documentFile.state.getState();
+      const { id } = before;
+
+      if (outside === "changed") screenplay.files.set(PATH, "của người khác");
+      if (outside === "deleted") screenplay.files.delete(PATH);
+      const onDisk = screenplay.files.get(PATH);
+      const text = typed ? "hai" : "một";
+      screenplay.type(text);
+      const statusBefore = screenplay.status();
+      if (!works) {
+        screenplay.fileStore.write.mockResolvedValue({
+          status: "failed",
+          reason: "locked",
+        });
+      }
+
+      if (command === "Save") await screenplay.save();
+      else {
+        const isCopy = command === "Save As, new path";
+        screenplay.chooseSavePath.mockResolvedValueOnce({
+          ...screenplay.placeAt(isCopy ? OTHER_PATH : PATH),
+          path: isCopy ? OTHER_PATH : PATH.toUpperCase(),
+        });
+        await screenplay.saveAs();
+      }
+      const after = screenplay.documentFile.state.getState();
+
+      if (command === "Save As, new path") {
+        // The first file is never touched.
+        expect(screenplay.files.get(PATH)).toBe(onDisk);
+        if (works) {
+          expect(after.file?.path).toBe(OTHER_PATH);
+          expect(after.id).not.toBe(id);
+          expect(screenplay.document(OTHER_PATH).id).toBe(after.id);
+          expect(screenplay.textIn(OTHER_PATH)).toBe(text);
+          expect(screenplay.status()).toBe("saved");
+        } else {
+          expect(after).toEqual({
+            ...before,
+            problem: { name: "Bản hai", reason: "locked" },
+          });
+          expect(screenplay.status()).toBe(statusBefore);
+          expect(screenplay.files.has(OTHER_PATH)).toBe(false);
+        }
+        return;
+      }
+
+      expect(after.file?.path).toBe(PATH);
+      expect(after.id).toBe(id);
+      expect([...screenplay.files.keys()].length).toBeLessThanOrEqual(1);
+      // Save asks nobody, so it replaces only the file as it was.
+      const replaces = works && (command !== "Save" || outside === "unchanged");
+      if (replaces) {
+        expect(screenplay.document(PATH).id).toBe(id);
+        expect(screenplay.textIn(PATH)).toBe(text);
+        expect(after.problem).toBeNull();
+        expect(screenplay.status()).toBe("saved");
+      } else {
+        expect(screenplay.files.get(PATH)).toBe(onDisk);
+        expect(after.file).toEqual(before.file);
+        expect(after.problem).not.toBeNull();
+        expect(screenplay.status()).toBe("unsaved");
+        // Going back to the old text does not make it saved.
+        screenplay.type("một");
+        expect(screenplay.status()).toBe("unsaved");
+      }
+    },
+  );
+
+  test("if nobody can say whether two paths are one file, nothing is written", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const screenplay = open();
+    await screenplay.save();
+    screenplay.isSameFile.mockRejectedValueOnce(new Error("no answer"));
+    await screenplay.saveAs();
+    expect(screenplay.fileStore.write).toHaveBeenCalledTimes(1);
+    expect(screenplay.problem()?.reason).toBe("unavailable");
   });
 });

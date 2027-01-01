@@ -13,6 +13,7 @@ import type {
   ChooseSavePath,
   FailureReason,
   FileStore,
+  IsSameFile,
   SavePlace,
   WriteResult,
 } from "./ports";
@@ -40,11 +41,13 @@ export interface DocumentFileState {
   /** `null` before the first save. */
   file: {
     path: string;
-    realPath: string;
     name: string;
     hash: string;
   } | null;
-  /** What the file holds. `null` when it holds something else, or nothing. */
+  /**
+   * What the last write put in the file. `null` after a write that failed,
+   * because the file can then hold anything, or be gone.
+   */
   saved: DocumentContent | null;
   /** Why the last save failed, until one succeeds or the writer closes it. */
   problem: SaveProblem | null;
@@ -72,12 +75,25 @@ export interface DocumentFile {
 interface DocumentFilePorts {
   fileStore: FileStore;
   chooseSavePath: ChooseSavePath;
+  isSameFile: IsSameFile;
+}
+
+interface WriteTarget {
+  path: string;
+  /** The document ID to write. */
+  id: string;
+  /** `null` for a new file. */
+  expectedHash: string | null;
+  /** What else the writer agreed to replace. `null`: no file was there. */
+  confirmedHash?: string | null;
+  isOpenFile: boolean;
 }
 
 /** The open screenplay as a file. Every write to a file goes through here. */
 export function createDocumentFile({
   fileStore,
   chooseSavePath,
+  isSameFile,
 }: DocumentFilePorts): DocumentFile {
   const state = createStore<DocumentFileState>(() => ({
     id: newId(),
@@ -102,15 +118,16 @@ export function createDocumentFile({
     return lastWrite;
   }
 
-  /** Never rejects: whatever goes wrong, the writer must hear of it. */
+  /**
+   * The only way to write a file, for Save and Save As. Never rejects: whatever
+   * goes wrong, the writer must hear of it.
+   */
   async function write(
-    { path, realPath }: Pick<SavePlace, "path" | "realPath">,
-    id: string,
+    { path, id, expectedHash, confirmedHash, isOpenFile }: WriteTarget,
     readContent: ReadDocumentContent,
-    writeText: (text: string) => Promise<WriteResult>,
-  ): Promise<WriteResult> {
+  ): Promise<void> {
     const { titlePage, pageStyle } = state.getState();
-    const name = screenplayName(path);
+    let result: WriteResult;
     try {
       const content = readContent();
       const text = toScrx({
@@ -120,25 +137,42 @@ export function createDocumentFile({
         pageStyle,
         elements: content.elements,
       });
-      const result = await writeText(text);
+      if (isOpenFile) attempts.add(text);
+      result = await fileStore.write(path, text, expectedHash);
+      if (result.status === "conflict") {
+        const { actualHash } = result;
+        const mayReplace =
+          actualHash === confirmedHash ||
+          (isOpenFile && (await isOwnAttempt(path, actualHash)));
+        if (mayReplace) result = await fileStore.write(path, text, actualHash);
+      }
       if (result.status === "saved") {
         attempts.clear();
-        const { hash } = result;
-        state.setState({
-          id,
-          file: { path, realPath, name, hash },
-          saved: content,
-          problem: null,
-        });
-      } else {
-        state.setState({ problem: { name, reason: problemReason(result) } });
+        const file = { path, name: screenplayName(path), hash: result.hash };
+        state.setState({ id, file, saved: content, problem: null });
+        return;
       }
-      return result;
     } catch (error) {
       console.error(error);
-      const reason = "unavailable";
-      state.setState({ problem: { name, reason } });
-      return { status: "failed", reason };
+      result = { status: "failed", reason: "unavailable" };
+    }
+    report(path, problemReason(result));
+    // Nobody knows now what the file holds. Another file is not our concern.
+    if (isOpenFile) state.setState({ saved: null });
+  }
+
+  function report(path: string, reason: SaveProblem["reason"]) {
+    state.setState({ problem: { name: screenplayName(path), reason } });
+  }
+
+  /** Whether the file holds what an earlier write left there. */
+  async function isOwnAttempt(path: string, hash: string | null) {
+    if (hash === null) return false;
+    try {
+      const found = await fileStore.read(path);
+      return found.hash === hash && attempts.has(found.content);
+    } catch {
+      return false;
     }
   }
 
@@ -150,27 +184,9 @@ export function createDocumentFile({
     return inTurn(async () => {
       const { file, id } = state.getState();
       if (!file) return;
-      const result = await write(file, id, readContent, async (text) => {
-        attempts.add(text);
-        const result = await fileStore.write(file.path, text, file.hash);
-        if (result.status !== "conflict") return result;
-        return (await isOwnAttempt(file.path, result.actualHash))
-          ? fileStore.write(file.path, text, result.actualHash)
-          : result;
-      });
-      if (fileMayDiffer(result)) state.setState({ saved: null });
+      const { path, hash: expectedHash } = file;
+      await write({ path, id, expectedHash, isOpenFile: true }, readContent);
     });
-  }
-
-  /** Whether the file holds what an earlier write left there. */
-  async function isOwnAttempt(path: string, hash: string | null) {
-    if (hash === null || attempts.size === 0) return false;
-    try {
-      const found = await fileStore.read(path);
-      return found.hash === hash && attempts.has(found.content);
-    } catch {
-      return false;
-    }
   }
 
   async function saveAs(readContent: ReadDocumentContent, names: SaveNames) {
@@ -179,9 +195,9 @@ export function createDocumentFile({
     const { titlePage, file } = state.getState();
     const suggestedName =
       suggestedFileName(titlePage.title) || file?.name || names.untitled;
-    let place: SavePlace | null;
+    let chosen: SavePlace | null;
     try {
-      place = await chooseSavePath({
+      chosen = await chooseSavePath({
         suggestedName: `${suggestedName}.${SCRX_EXTENSION}`,
         fileType: names.fileType,
         extension: SCRX_EXTENSION,
@@ -195,43 +211,39 @@ export function createDocumentFile({
     } finally {
       isChoosing = false;
     }
-    if (!place) return;
+    if (!chosen) return;
 
-    const chosen = place;
+    // The writer agreed to replace what was there in the dialog, and no more.
+    const { path, hash: confirmedHash } = chosen;
     return inTurn(async () => {
       const { file, id } = state.getState();
-      // A copy is a screenplay of its own. The first file is not a copy.
-      const newDocumentId = file ? newId() : id;
-      const isOpenFile = file?.realPath === chosen.realPath;
-      let hashOnDisk = file?.hash;
-      const result = await write(
-        chosen,
-        newDocumentId,
-        readContent,
-        async (text) => {
-          if (isOpenFile) attempts.add(text);
-          const result = await fileStore.write(chosen.path, text, null);
-          if (result.status !== "conflict" || result.actualHash === null) {
-            return result;
-          }
-          hashOnDisk = result.actualHash;
-          // The writer agreed to replace the file that was there in the dialog,
-          // and no other. A save that was still running then may have changed it.
-          const isConfirmed =
-            hashOnDisk === chosen.hash ||
-            (isOpenFile && hashOnDisk === file.hash);
-          return isConfirmed
-            ? fileStore.write(chosen.path, text, hashOnDisk)
-            : result;
-        },
-      );
-      if (
-        result.status !== "saved" &&
-        isOpenFile &&
-        (fileMayDiffer(result) || hashOnDisk !== file.hash)
-      ) {
-        state.setState({ saved: null });
+      let isOpenFile: boolean;
+      try {
+        isOpenFile = file !== null && (await isSameFile(file.path, path));
+      } catch (error) {
+        console.error(error);
+        report(path, "unavailable");
+        return;
       }
+      await write(
+        file && isOpenFile
+          ? {
+              path: file.path,
+              id,
+              expectedHash: file.hash,
+              confirmedHash,
+              isOpenFile,
+            }
+          : {
+              path,
+              // A copy is a screenplay of its own. The first file is no copy.
+              id: file ? newId() : id,
+              expectedHash: null,
+              confirmedHash,
+              isOpenFile,
+            },
+        readContent,
+      );
     });
   }
 
@@ -241,14 +253,6 @@ export function createDocumentFile({
     saveAs,
     closeProblem: () => state.setState({ problem: null }),
   };
-}
-
-/** Undoing to what was saved then no longer brings back what the file holds. */
-function fileMayDiffer(result: WriteResult): boolean {
-  return (
-    result.status === "conflict" ||
-    (result.status === "failed" && result.reason === "unavailable")
-  );
 }
 
 function problemReason(

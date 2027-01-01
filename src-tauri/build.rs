@@ -3,6 +3,7 @@ fn main() {
     // its capability names. Without a list, every window may call all of them.
     let commands = tauri_build::AppManifest::new().commands(&[
         "choose_save_path",
+        "is_same_file",
         "read_text_file",
         "write_text_file",
     ]);

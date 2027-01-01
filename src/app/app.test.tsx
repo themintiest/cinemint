@@ -11,6 +11,7 @@ test("before the editor starts, the window has a side bar with File, an empty to
   const documentFile = createDocumentFile({
     fileStore: createMemoryFileStore(new Map()),
     chooseSavePath: () => Promise.resolve(null),
+    isSameFile: () => Promise.resolve(false),
   });
   const markup = renderToStaticMarkup(
     <I18nextProvider i18n={createTranslations("vi")}>

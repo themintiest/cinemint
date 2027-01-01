@@ -4,6 +4,7 @@ import type {
   ChooseSavePath,
   FailureReason,
   FileStore,
+  IsSameFile,
   SavePlace,
   WriteResult,
 } from "../../features/document-file/ports";
@@ -31,3 +32,6 @@ export const chooseSavePath: ChooseSavePath = ({
     fileType,
     extension,
   });
+
+export const isSameFile: IsSameFile = (path, other) =>
+  invoke<boolean>("is_same_file", { path, other });
