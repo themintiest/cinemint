@@ -18,6 +18,9 @@ export interface ScreenplayElement {
   pageBreakBefore?: boolean;
 }
 
+/** An element without its text. */
+export type ElementValues = Omit<ScreenplayElement, "content">;
+
 /** The elements of a new screenplay: one empty Scene Heading. */
 export function blankElements(): ScreenplayElement[] {
   return [{ id: newId(), type: "sceneHeading", content: [] }];
