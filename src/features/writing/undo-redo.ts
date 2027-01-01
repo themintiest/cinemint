@@ -19,7 +19,11 @@ import {
 import type { EditorView } from "@tiptap/pm/view";
 
 import { FIXED_SHORTCUTS, type KeyboardPlatform } from "../../core/shortcuts";
-import { endOwnSteps, separateSelection } from "./own-step";
+import {
+  type CompositionState,
+  endOwnSteps,
+  separateSelection,
+} from "./own-step";
 
 const STEPS_KEPT = 1000;
 
@@ -184,6 +188,23 @@ export function runOutsideEditor(command: Command, view: EditorView): void {
   line?.scrollIntoView({ block: "nearest" });
 }
 
+/** The editor handles the same event right after this, before the microtask. */
+function watchCompositionStart(composition: CompositionState) {
+  return new Plugin({
+    props: {
+      handleDOMEvents: {
+        compositionstart() {
+          composition.isStarting = true;
+          queueMicrotask(() => {
+            composition.isStarting = false;
+          });
+          return false;
+        },
+      },
+    },
+  });
+}
+
 const platform = /Mac/.test(navigator.platform) ? "macos" : "windows";
 
 /**
@@ -196,13 +217,22 @@ export const undoRedo: Extensions = [
     name: "undoSteps",
     // After the history, whose new state the first one reads, and after all
     // plugins that add to a step.
-    addProseMirrorPlugins: () => [stepSelections(), endOwnSteps()],
-    addStorage: (): { composition: unknown } => ({ composition: undefined }),
+    addProseMirrorPlugins() {
+      return [
+        watchCompositionStart(this.storage),
+        stepSelections(),
+        endOwnSteps(),
+      ];
+    },
+    addStorage: (): CompositionState => ({ id: undefined, isStarting: false }),
     dispatchTransaction({ transaction, next }) {
-      const { state } = this.editor;
-      const previous = this.storage.composition;
-      this.storage.composition = transaction.getMeta("composition") ?? previous;
-      next(separateSelection(state, transaction, previous));
+      const marked = separateSelection(
+        this.editor.state,
+        transaction,
+        this.storage,
+      );
+      this.storage.id = transaction.getMeta("composition") ?? this.storage.id;
+      next(marked);
     },
   }),
   UndoRedo.extend({ addKeyboardShortcuts: () => ({}) }).configure({

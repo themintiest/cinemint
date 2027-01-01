@@ -15,7 +15,12 @@ import { fromEditorDocument, toEditorContent } from "./conversion";
 import { editorExtensions } from "./editor-extensions";
 import { elementNodes } from "./elements-in-document";
 import { createLineBreaks } from "./line-breaks";
-import { asOwnStep, deletesSelection, separateSelection } from "./own-step";
+import {
+  asOwnStep,
+  type CompositionState,
+  deletesSelection,
+  separateSelection,
+} from "./own-step";
 import { setElementType } from "./set-element-type";
 import {
   redo,
@@ -44,7 +49,7 @@ class Writer {
   state: EditorState;
   time = 1000;
   composing = false;
-  composition: unknown;
+  composition: CompositionState = { id: undefined, isStarting: false };
 
   constructor(elements: ScreenplayElement[]) {
     this.state = EditorState.create({
@@ -69,11 +74,10 @@ class Writer {
   }
 
   dispatch = (tr: Transaction) => {
-    tr.setTime(this.time);
     // What the editor does with each transaction before it applies it.
     const marked = separateSelection(this.state, tr, this.composition);
-    this.composition = tr.getMeta("composition") ?? this.composition;
-    this.state = this.state.apply(marked);
+    this.composition.id = tr.getMeta("composition") ?? this.composition.id;
+    this.state = this.state.apply(marked.setTime(this.time));
   };
 
   run(command: Command) {
@@ -92,6 +96,14 @@ class Writer {
       if (composition !== undefined) tr.setMeta("composition", composition);
       this.dispatch(tr);
     }
+  }
+
+  /** The editor deletes selected lines itself before a word is composed. */
+  startComposition() {
+    this.composition.isStarting = true;
+    const { $from, $to } = this.state.selection;
+    if (!$from.sameParent($to)) this.dispatch(this.state.tr.deleteSelection());
+    this.composition.isStarting = false;
   }
 
   /** Presses a key. Returns whether the editor handled it. */
@@ -209,6 +221,37 @@ describe("typing", () => {
       expect(writer.texts).toEqual([""]);
     },
   );
+
+  test.each<[name: string, from: number, line: number, offset: number]>([
+    ["the middle of two lines", 1, 1, 2],
+    ["the start of a line", 0, 1, 0],
+    ["the start of a line to the middle of the next", 0, 1, 2],
+    ["whole lines", 0, 2, 3],
+  ])("over several lines is one step: %s", (_name, from, line, offset) => {
+    for (const isComposed of [false, true]) {
+      const writer = new Writer([
+        element("1", "action"),
+        element("2", "shot", "Gió."),
+        element("3", "dialogue", "Đi."),
+      ]);
+      writer.type("Mưa");
+      writer.select(writer.startOf(0) + from, writer.startOf(line) + offset);
+      const selected = writer.snapshot;
+      if (isComposed) writer.startComposition();
+      writer.type("Mai", isComposed ? 1 : undefined);
+      const replaced = writer.snapshot;
+      if (isComposed) {
+        expect(writer.elements[0]).toMatchObject({ id: "1", type: "action" });
+      }
+      writer.run(undo);
+      expect(writer.snapshot).toEqual(selected);
+      writer.run(redo);
+      expect(writer.snapshot).toEqual(replaced);
+      writer.run(undo);
+      writer.run(undo);
+      expect(writer.texts).toEqual(["", "Gió.", "Đi."]);
+    }
+  });
 
   test("a selection inside the word being composed does not split it", () => {
     const writer = new Writer([element("1", "action")]);

@@ -56,6 +56,13 @@ export function deletesSelection(
   );
 }
 
+export interface CompositionState {
+  /** The number that the editor gave the last word being composed. */
+  id: unknown;
+  /** The editor is preparing for a new word, and can delete the selection. */
+  isStarting: boolean;
+}
+
 /**
  * Prepares each transaction for the history. Selected text that a change
  * removes must come back with one undo, also when it was typed just before.
@@ -63,13 +70,18 @@ export function deletesSelection(
 export function separateSelection(
   state: EditorState,
   tr: Transaction,
-  previousComposition: unknown,
+  composition: CompositionState,
 ): Transaction {
-  if (deletesSelection(state, tr)) return asOwnStep(tr);
+  if (deletesSelection(state, tr)) {
+    if (!composition.isStarting) return asOwnStep(tr);
+    // The new word joins this step only beside the deleted text, and the editor
+    // can delete the whole first line. That line keeps its ID and type here.
+    const { from, to } = state.selection;
+    return closeHistory(state.tr.delete(from, to));
+  }
 
-  const composition: unknown = tr.getMeta("composition");
-  const isSameWord =
-    composition !== undefined && composition === previousComposition;
+  const id: unknown = tr.getMeta("composition");
+  const isSameWord = id !== undefined && id === composition.id;
   // Only the step before ends: the rest of the new text belongs to this one.
   return tr.docChanged && !state.selection.empty && !isSameWord
     ? closeHistory(tr)
