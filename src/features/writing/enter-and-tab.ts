@@ -9,13 +9,14 @@ import { newId } from "../../core/new-id";
 import { splitElement } from "../../core/split-element";
 import { elementValues, toEditorAttributes } from "./conversion";
 import { elementNodes, selectedElementNodes } from "./elements-in-document";
+import { ownStep } from "./own-step";
 import { changeElementType } from "./set-element-type";
 
-// Each command makes one transaction, and leaves the key alone while an input
+// Each command makes one undo step, and leaves the key alone while an input
 // method is composing, because a change could lose the letters being composed.
 
 /** Splits a line with text, and changes the type of an empty one. */
-export const pressEnter: Command = (state, dispatch, view) => {
+export const pressEnter: Command = ownStep((state, dispatch, view) => {
   if (view?.composing) return false;
 
   const tr = state.tr;
@@ -49,7 +50,7 @@ export const pressEnter: Command = (state, dispatch, view) => {
   }
   if (tr.docChanged) dispatch?.(tr.scrollIntoView());
   return true;
-};
+});
 
 /**
  * Deletes a selection that leaves text in its last line, without joining the
@@ -77,7 +78,7 @@ function deleteBetweenLines(tr: Transaction): boolean {
  * Changes the type of an empty line, and adds a new one after a line with text.
  * With several lines selected, that is the last of them; nothing is deleted.
  */
-export const pressTab: Command = (state, dispatch, view) => {
+export const pressTab: Command = ownStep((state, dispatch, view) => {
   if (view?.composing) return false;
 
   const line = selectedElementNodes(state.selection).at(-1);
@@ -97,13 +98,13 @@ export const pressTab: Command = (state, dispatch, view) => {
   tr.setSelection(TextSelection.create(tr.doc, target + 1));
   dispatch?.(tr.scrollIntoView());
   return true;
-};
+});
 
 /**
  * Adds a line break inside the element, in the types that allow one. It can
  * replace a selection, and the line where that starts is the one that stays.
  */
-export const pressShiftEnter: Command = (state, dispatch, view) => {
+export const pressShiftEnter: Command = ownStep((state, dispatch, view) => {
   if (view?.composing) return false;
 
   const { $from, $to, from, to, empty } = state.selection;
@@ -119,4 +120,4 @@ export const pressShiftEnter: Command = (state, dispatch, view) => {
     dispatch?.(tr.scrollIntoView());
   }
   return true;
-};
+});

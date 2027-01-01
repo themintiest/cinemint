@@ -1,0 +1,55 @@
+import { closeHistory } from "@tiptap/pm/history";
+import {
+  type Command,
+  type EditorState,
+  Plugin,
+  type Transaction,
+} from "@tiptap/pm/state";
+
+const OWN_STEP = "ownUndoStep";
+
+/**
+ * Makes each change of a command an undo step of its own, however quickly the
+ * writer types before and after it. What the app adds to the change, such as a
+ * new element ID, belongs to the same step.
+ */
+export function ownStep(command: Command): Command {
+  return (state, dispatch, view) =>
+    command(state, dispatch && ((tr) => dispatch(asOwnStep(tr))), view);
+}
+
+/** The same for a transaction that is not made by one of our commands. */
+export function asOwnStep(tr: Transaction): Transaction {
+  // This ends the step before. endOwnSteps() ends this one.
+  return tr.docChanged ? closeHistory(tr).setMeta(OWN_STEP, true) : tr;
+}
+
+/**
+ * Ends the step of a command, so that typing after it starts a new one. Must
+ * run after every plugin that adds something to the step.
+ */
+export function endOwnSteps(): Plugin {
+  return new Plugin({
+    appendTransaction: (transactions, _oldState, newState) =>
+      transactions.some((tr) => tr.getMeta(OWN_STEP) === true)
+        ? closeHistory(newState.tr)
+        : null,
+  });
+}
+
+/**
+ * Whether a transaction only deletes the selected text. The editor and the
+ * webview do this in several ways, such as Cut, that are not our commands.
+ */
+export function deletesSelection(
+  { selection: { empty, from, to } }: EditorState,
+  tr: Transaction,
+): boolean {
+  return (
+    !empty &&
+    tr.docChanged &&
+    // An input method can replace the selection while it is composing.
+    tr.getMeta("composition") === undefined &&
+    tr.mapping.map(from, -1) === tr.mapping.map(to, 1)
+  );
+}
