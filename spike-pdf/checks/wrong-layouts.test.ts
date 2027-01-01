@@ -14,7 +14,7 @@ import {
   type Page,
 } from "../src/paginate.ts";
 import { renderPdf, toLayout } from "../src/render.ts";
-import type { ElementType, ScreenplayElement } from "../src/screenplay.ts";
+import type { ElementType, Mark, ScreenplayElement } from "../src/screenplay.ts";
 import {
   checkPages,
   checkStored,
@@ -169,6 +169,25 @@ const unusual: [string, Draft[]][] = [
   [
     "spaces that do not break, at the ends of a line",
     [["action", "\u00a0Mưa.\u00a0"], ["action", `${"a".repeat(56)}\u00a0 b`]],
+  ],
+  [
+    "a name with a space that does not break",
+    [fill(40), ["character", "Bà\u00a0Hường"], ["dialogue", linesOfText(30)]],
+  ],
+  [
+    "a ligature and a soft hyphen in pasted text",
+    [
+      ["action", "Anh mở ﬁle cũ."],
+      ["action", "Cánh cửa khép\u00ad lại, kẽo\u00adkẹt."],
+      ["action", "\u00adMưa.\u00ad"],
+    ],
+  ],
+  [
+    "text centered with spaces",
+    [
+      ["action", `${" ".repeat(50)}HẾT`],
+      ["dialogue", `${" ".repeat(24)}Hết`],
+    ],
   ],
   [
     "capitals that are longer than the typed letter",
@@ -708,6 +727,60 @@ for (const index of [0, 5]) {
       })),
   );
 }
+
+const styled: ScreenplayElement[] = [
+  {
+    id: "0",
+    type: "action",
+    content: [
+      { text: "Anh " },
+      { text: "không", marks: ["italic"] },
+      { text: " đi. " },
+      { text: "Mưa rơi mãi ".repeat(8), marks: ["bold"] },
+      { text: "to", marks: ["bold", "italic"] },
+    ],
+  },
+  { id: "1", type: "character", content: [{ text: "Lan", marks: ["bold"] }] },
+  {
+    id: "2",
+    type: "parenthetical",
+    content: [{ text: "khẽ", marks: ["italic"] }],
+  },
+  { id: "3", type: "dialogue", content: [{ text: linesOfText(80) }] },
+];
+const styles: [string, string[], (text: string) => Mark[]][] = [
+  ["a lost italic", ["không"], () => []],
+  ["a bold Dialogue", ["Mưa 3."], () => ["bold"]],
+  ["a bold name", ["LAN"], () => ["bold"]],
+  ["a bold (MORE)", ["(MORE)"], () => ["bold"]],
+  ["an italic repeated name", ["LAN (CONT'D)"], () => ["italic"]],
+  ["an italic parenthesis", ["("], () => ["italic"]],
+];
+test("element style: bold and italic inside a line", async () => {
+  const pages = paginate(toBlocks(styled, a4), capacity);
+  const run = async (wrong: Page[]): Promise<Rule[]> => {
+    const pdf = renderPdf(wrong, a4, pdfName);
+    return problemsOf(
+      checkPages(styled, await readPdf(pdf), toLayout(wrong), "A4", 12),
+    );
+  };
+  assert.deepEqual(await run(pages), []);
+  for (const [name, texts, marks] of styles) {
+    const change = <T extends Page["marginTexts"][number]>(text: T): T => ({
+      ...text,
+      spans: text.spans.map((span) =>
+        texts.includes(span.text) ? { ...span, marks: marks(span.text) } : span,
+      ),
+    });
+    const wrong = pages.map((page) => ({
+      ...page,
+      lines: page.lines.map(change),
+      marginTexts: page.marginTexts.map(change),
+    }));
+    assert.notDeepEqual(wrong, pages, name);
+    assert.ok((await run(wrong)).includes("element style"), name);
+  }
+});
 
 // ---- Blank lines and empty elements ----
 

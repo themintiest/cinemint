@@ -32,7 +32,10 @@ export async function readPdf(path: string): Promise<PdfPage[]> {
     // Font names are only known after the drawing commands have been read.
     await page.getOperatorList();
     const [, , width = 0, height = 0] = page.view;
-    const { items } = await page.getTextContent();
+    const { items } = await page.getTextContent({
+      // Otherwise "ﬁ" comes back as two letters.
+      disableNormalization: true,
+    });
     const texts: PdfText[] = [];
     for (const item of items) {
       if (!("str" in item) || item.str.trim() === "") continue;

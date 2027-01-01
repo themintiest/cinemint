@@ -8,9 +8,12 @@ import type { PdfPage } from "./read-pdf.ts";
 export interface SourceElement {
   id: string;
   type: string;
-  content: { text: string }[];
+  content: { text: string; marks?: string[] }[];
   pageBreakBefore?: boolean;
 }
+
+/** Underline and strikethrough are drawn lines, not text, and are not checked. */
+type Style = "regular" | "bold" | "italic" | "bold italic";
 
 /** A line as the export wrote it down, with its row on the page. */
 export interface LayoutLine {
@@ -79,8 +82,24 @@ const paperPoints: Record<string, [width: number, height: number]> = {
 const inch = 72;
 const capitals = /^(sceneHeading|subheader|character|transition|special|shot)$/;
 const alwaysBold = /^(sceneHeading|subheader)$/;
+const neverStyled = /^(character|transition)$/;
 const shotLike = /^(subheader|special|shot)$/;
 const inSpeech = /^(character|dialogue|parenthetical)$/;
+
+const styleOf = (isBold: boolean, isItalic: boolean): Style =>
+  isBold ? (isItalic ? "bold italic" : "bold") : isItalic ? "italic" : "regular";
+
+/** Text as it looks. pdf.js does not return invisible characters such as a soft hyphen. */
+const asSeen = (text: string): string =>
+  text
+    .replace(/\p{Cf}/gu, "")
+    .replace(/\s/g, " ")
+    .trim();
+const stylesSeen = (part: { text: string; style: Style }[]): string =>
+  part
+    .filter(({ text }) => asSeen(text) !== "")
+    .map(({ style }) => style)
+    .join();
 
 const isContinued = (name: string): boolean => /\(CONT['’]D\)$/i.test(name);
 
@@ -92,6 +111,7 @@ const letters = (text: string): string[] =>
 
 interface Letter {
   text: string;
+  style: Style;
   /** Where the letter is in the text of the element. */
   at: number;
 }
@@ -104,9 +124,12 @@ interface SourceLine {
   end: number;
   type: string;
   text: string;
+  /** The style of each letter that can be seen. */
+  styles: string;
   isFirst: boolean;
   isManualBreak: boolean;
   blankBefore: number;
+  spacesBefore: number;
   x: number;
   sceneNumber: number | undefined;
   speech: number | undefined;
@@ -117,7 +140,7 @@ interface FoundRow {
   row: number;
   x: number;
   text: string;
-  allBold: boolean;
+  styles: string;
 }
 
 interface PageStart {
@@ -156,23 +179,41 @@ export function checkPages(
     if (type === "character") return fits(rightMargin - characterX);
     return actionLimit;
   };
-  const spell = (text: string, inCapitals: boolean): Letter[] => {
+  const spell = ({ type, content }: Omit<SourceElement, "id">): Letter[] => {
     let at = 0;
-    return letters(text).flatMap((typed) => {
-      const shown = inCapitals ? letters(typed.toUpperCase()) : [typed];
-      const spelled = shown.map((letter) => ({ text: letter, at }));
-      at += typed.length;
-      return spelled;
+    return content.flatMap(({ text, marks = [] }) => {
+      const canStyle = !neverStyled.test(type) && !alwaysBold.test(type);
+      const style = styleOf(
+        alwaysBold.test(type) || (canStyle && marks.includes("bold")),
+        canStyle && marks.includes("italic"),
+      );
+      return letters(text.normalize("NFC")).flatMap((typed) => {
+        const shown = capitals.test(type)
+          ? letters(typed.toUpperCase())
+          : [typed];
+        const spelled = shown.map((letter) => ({ text: letter, style, at }));
+        at += typed.length;
+        return spelled;
+      });
     });
   };
-  const wrap = (type: string, all: Letter[]): { text: string; at: number }[] => {
-    const lines: { text: string; at: number }[] = [];
+  interface Wrapped {
+    text: string;
+    styles: string;
+    at: number;
+  }
+  const wrap = (type: string, all: Letter[]): Wrapped[] => {
+    const lines: Wrapped[] = [];
     const isSpace = (letter: Letter | undefined): boolean =>
       letter?.text === " ";
     const withoutEnd = (part: Letter[]): Letter[] =>
       part.slice(0, part.findLastIndex((letter) => !isSpace(letter)) + 1);
     const add = (part: Letter[], at: number): unknown =>
-      lines.push({ text: part.map(({ text }) => text).join(""), at });
+      lines.push({
+        text: part.map(({ text }) => text).join(""),
+        styles: stylesSeen(part),
+        at,
+      });
 
     let paragraphStart = 0;
     for (let from = 0; from <= all.length;) {
@@ -220,17 +261,17 @@ export function checkPages(
     if (type === "character") speechNames.set(index, plain(element).trim());
 
     const typed = plain(element);
-    let spelled = spell(typed, capitals.test(type));
+    let spelled = spell(element);
     if (type === "parenthetical")
       spelled = isBlank(element)
         ? []
         : [
-            { text: "(", at: 0 },
+            { text: "(", style: "regular", at: 0 },
             ...spelled,
-            { text: ")", at: typed.length },
+            { text: ")", style: "regular", at: typed.length },
           ];
     if (type === "sceneHeading") sceneCount += 1;
-    wrap(type, spelled).forEach(({ text: line, at }, lineIndex, wrapped) => {
+    wrap(type, spelled).forEach(({ text: line, styles, at }, lineIndex, wrapped) => {
       const isFirst = lineIndex === 0;
       // Spaces at the start cannot be seen; they only move the text.
       const text = line.trimStart();
@@ -248,11 +289,13 @@ export function checkPages(
         start: at,
         end: wrapped[lineIndex + 1]?.at ?? typed.length,
         type,
-        text: text.replace(/\s/g, " ").trimEnd(),
+        text: asSeen(text),
+        styles,
         isFirst,
         isManualBreak: isFirst && element.pageBreakBefore === true,
         blankBefore:
           isFirst && !/^(dialogue|parenthetical)$/.test(type) ? 1 : 0,
+        spacesBefore: spaces,
         x: x + spaces * letterWidth,
         sceneNumber:
           isFirst && type === "sceneHeading" ? sceneCount : undefined,
@@ -279,9 +322,12 @@ export function checkPages(
     )
       return [];
     const shown = isContinued(name) ? name : `${name} (CONT'D)`;
-    const names = wrap("character", spell(shown, false));
+    const names = wrap(
+      "character",
+      spell({ type: "character", content: [{ text: shown }] }),
+    );
     // Two lines and (MORE) have to fit under it.
-    return names.length + 3 > linesPerPage ? [] : names.map(({ text }) => text);
+    return names.length + 3 > linesPerPage ? [] : names.map(({ text }) => asSeen(text));
   };
   const cutsNamedSpeech = (index: number): boolean => namesAt(index).length > 0;
 
@@ -291,6 +337,8 @@ export function checkPages(
   let widestLine = 0;
   let lowestRow = 0;
   const numbers: { page: number; row: number; x: number; text: string }[] = [];
+  const fontStyle = (fontName: string): Style =>
+    styleOf(/Bold/.test(fontName), /Italic/.test(fontName));
   const found = pdf.map((page, pageIndex): FoundRow[] => {
     if (!near(page.width, width) || !near(page.height, height))
       report("paper and fonts", pageIndex, `${page.width} by ${page.height}`);
@@ -311,6 +359,8 @@ export function checkPages(
         report("baseline", pageIndex, `"${text.text}" at ${text.baseline}`);
       if (isHeader) {
         headers.push(text.text);
+        if (fontStyle(text.fontName) !== "regular")
+          report("element style", pageIndex, `${text.text} ${text.fontName}`);
         const end = text.x + letters(text.text).length * letterWidth;
         if (!near(end, rightMargin))
           report("page numbers", pageIndex, `ends at ${end} points`);
@@ -344,29 +394,30 @@ export function checkPages(
         if (first === undefined) return [];
 
         // Each letter goes to the column where it is drawn, so gaps become spaces.
-        const cells: string[] = [];
-        for (const { x, text } of body) {
+        const cells: { text: string; style: Style }[] = [];
+        for (const { x, text, fontName } of body) {
           const column = (x - first.x) / letterWidth;
           if (!near(column, Math.round(column), 0.1))
             report("element positions", pageIndex, `"${text}" is off the grid`);
-          letters(text.normalize("NFC")).forEach((letter, offset) => {
+          // Invisible characters, such as a soft hyphen, are drawn without any width.
+          const drawn = text.normalize("NFC").replace(/\p{Cf}/gu, "");
+          letters(drawn).forEach((letter, offset) => {
             const cell = Math.round(column) + offset;
-            if ((cells[cell] ?? " ").trim() !== "" && letter.trim() !== "")
+            if ((cells[cell]?.text ?? " ").trim() !== "" && letter.trim() !== "")
               report(
                 "line breaks and text",
                 pageIndex,
                 `"${text}" is drawn over other text`,
               );
-            cells[cell] = letter;
+            cells[cell] = { text: letter, style: fontStyle(fontName) };
           });
         }
-        const line = Array.from(cells, (letter) => letter ?? " ").join("");
-        const text = line.replace(/\s/g, " ").trim();
+        const line = Array.from(cells, (cell) => cell?.text ?? " ").join("");
+        const text = asSeen(line);
         const x = first.x + line.search(/\S/) * letterWidth;
         if (near(first.x, 1.5 * inch))
           widestLine = Math.max(widestLine, cells.length);
-        const allBold = body.every(({ fontName }) => /Bold/.test(fontName));
-        return [{ row, x, text, allBold }];
+        return [{ row, x, text, styles: stylesSeen(cells.filter(Boolean)) }];
       });
   });
 
@@ -485,6 +536,9 @@ export function checkPages(
       names.push(shown.shift() as FoundRow);
 
     checkNames(page, start, names);
+    for (const { text, styles } of [...names, ...(more ? [more] : [])])
+      if (/bold|italic/.test(styles))
+        report("element style", page, `"${text}" is not regular`);
     const hasNextPage = starts[page + 1] !== undefined;
     if (hasNextPage && needsMore(start, end)) {
       if (!more) report("(MORE)", page, "missing");
@@ -512,14 +566,16 @@ export function checkPages(
         );
         isShifted = true;
       }
-      if (!near(text.x, line.x))
+      // The font draws a space up to 0.0005 em narrower than it counts.
+      const tolerance = 0.05 + line.spacesBefore * 0.0005 * size;
+      if (!near(text.x, line.x, tolerance))
         report(
           "element positions",
           page,
           `${line.type} "${line.text}" starts at ${text.x}, not ${line.x}`,
         );
-      if (alwaysBold.test(line.type) && !text.allBold)
-        report("element style", page, `"${line.text}" is not bold`);
+      if (text.styles !== line.styles)
+        report("element style", page, `"${line.text}" has the wrong style`);
     }
   });
 
