@@ -22,7 +22,7 @@
     "shot": "Shot"
   },
   "missingFont": {
-    "message": "Máy này không có phông {{missing}}, nên trang viết hiện bằng {{shown}}. Kịch bản vẫn ghi phông {{missing}}.",
+    "message": "Máy này không có phông {{missing}} nên kịch bản đang hiển thị bằng {{shown}}. Phông lưu trong file vẫn là {{missing}}.",
     "close": "Đóng"
   },
   "screenplay": {

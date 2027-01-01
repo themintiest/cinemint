@@ -1,4 +1,5 @@
 import { getSchema } from "@tiptap/core";
+import { history, undo, undoDepth } from "@tiptap/pm/history";
 import { EditorState, TextSelection, type Transaction } from "@tiptap/pm/state";
 import type { DecorationSet } from "@tiptap/pm/view";
 import { describe, expect, test } from "vitest";
@@ -6,7 +7,7 @@ import { describe, expect, test } from "vitest";
 import type { ElementType } from "../../core/element-types";
 import { DEFAULT_PAGE_STYLE } from "../../core/page-style";
 import type { TextRun } from "../../core/screenplay";
-import { toEditorContent } from "./conversion";
+import { fromEditorDocument, toEditorContent } from "./conversion";
 import { editorExtensions } from "./editor-extensions";
 import { elementNodes } from "./elements-in-document";
 import { lineBreaks, partsToJoin } from "./line-breaks";
@@ -150,6 +151,35 @@ describe("while the writer types", () => {
 
     state = state.apply(state.tr);
     expect(shown(state)).toEqual(["Main", "b"]);
+  });
+
+  test("the marks add nothing to the text or to the undo history", () => {
+    let state = EditorState.create({
+      doc: docOf("action", { text: "x" }),
+      plugins: [history(), plugin],
+    });
+    const undoOnce = () => {
+      undo(state, (tr) => {
+        state = state.apply(tr);
+      });
+    };
+    state = state.apply(composed(state.tr.insertText(" Lan-", 2)));
+    state = state.apply(composed(state.tr.insertText("Mai", 7)));
+    // The transaction that marks the word once the input method has finished.
+    state = state.apply(state.tr);
+    expect(shown(state)).toEqual(["Mai"]);
+    expect(undoDepth(state)).toBe(1);
+    state = state.apply(state.tr.insertText("-Anh", 10));
+    expect(shown(state)).toEqual(["Mai-", "Anh"]);
+    expect(undoDepth(state)).toBe(1);
+    expect(fromEditorDocument(state.doc)[0]?.content).toEqual([
+      { text: "x Lan-Mai-Anh" },
+    ]);
+
+    undoOnce();
+    expect(state.doc.textContent).toBe("x");
+    expect(shown(state)).toEqual([]);
+    expect(undoDepth(state)).toBe(0);
   });
 
   test("after any change the marks are those of a fresh start", () => {
