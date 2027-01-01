@@ -154,7 +154,6 @@ export function createDocumentFile({
         attempts.add(text);
         const result = await fileStore.write(file.path, text, file.hash);
         if (result.status !== "conflict") return result;
-        attempts.delete(text);
         return (await isOwnAttempt(file.path, result.actualHash))
           ? fileStore.write(file.path, text, result.actualHash)
           : result;
