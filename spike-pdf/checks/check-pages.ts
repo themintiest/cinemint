@@ -179,6 +179,9 @@ export function checkPages(
     if (type === "sceneHeading") sceneCount += 1;
     wrap(type, text).forEach((line, lineIndex) => {
       const isFirst = lineIndex === 0;
+      // Spaces at the start cannot be seen; they only move the text.
+      const text = line.trimStart();
+      const spaces = line.length - text.length;
       let x = 1.5 * inch;
       if (type === "character") x = characterX;
       if (type === "dialogue") x = 2.5 * inch;
@@ -189,12 +192,12 @@ export function checkPages(
       all.push({
         element: index,
         type,
-        text: line,
+        text,
         isFirst,
         isManualBreak: isFirst && element.pageBreakBefore === true,
         blankBefore:
           isFirst && !/^(dialogue|parenthetical)$/.test(type) ? 1 : 0,
-        x,
+        x: x + spaces * letterWidth,
         sceneNumber:
           isFirst && type === "sceneHeading" ? sceneCount : undefined,
         speech,
@@ -309,7 +312,7 @@ export function checkPages(
       let row = found[page]?.[next];
 
       if (row?.text !== line.text) {
-        const more = row?.text === "(MORE)" ? row : undefined;
+        let more = row?.text === "(MORE)" ? row : undefined;
         if (more) row = found[page]?.[(next += 1)];
         if (row) {
           report(
@@ -320,8 +323,17 @@ export function checkPages(
           isComplete = false;
           break;
         }
-        const previousPage = page;
         page += 1;
+        // A page can hold only lines that cannot be seen.
+        while (found[page]?.length === 0) {
+          const blank = blankPageStart(start, index);
+          if (blank === undefined) break;
+          checkGeneratedText(page - 1, blank, rowAfter(start, blank), more, []);
+          more = undefined;
+          start = { line: blank, nameRows: 0 };
+          starts.push(start);
+          page += 1;
+        }
         next = 0;
         shift = 0;
         const top = found[page] ?? [];
@@ -345,16 +357,20 @@ export function checkPages(
         const top0 = names.length;
         // Blank lines that have no room on the old page belong to the new one.
         while (
-          first > previous + 1 &&
+          first > Math.max(previous, start.line) + 1 &&
           (rowOf(first, top0, index) < row.row ||
             rowOf(start.line, start.nameRows, first - 1) >= linesPerPage)
         )
           first -= 1;
-        const used = rowOf(start.line, start.nameRows, first);
-        const end = first === 0 ? 0 : used - (lines[first]?.blankBefore ?? 0);
+        checkGeneratedText(
+          page - 1,
+          first,
+          rowAfter(start, first),
+          more,
+          names,
+        );
         start = { line: first, nameRows: top0 };
         starts.push(start);
-        checkGeneratedText(previousPage, first, end, more, names);
       }
 
       const expected = rowOf(start.line, start.nameRows, index) + shift;
@@ -391,6 +407,23 @@ export function checkPages(
     for (let i = first + 1; i <= index; i += 1)
       row += 1 + (lines[i]?.blankBefore ?? 0);
     return row;
+  }
+
+  /** The row under the last line of a page that ends before line `end`. */
+  function rowAfter(start: PageStart, end: number): number {
+    return rowOf(start.line, start.nameRows, end - 1) + 1;
+  }
+
+  /** Where a page without visible text starts: a manual break, or a full page. */
+  function blankPageStart(start: PageStart, until: number): number | undefined {
+    for (let i = start.line + 1; i <= until; i += 1) {
+      if (lines[i]?.isManualBreak) return i;
+      if (rowAfter(start, i + 1) <= linesPerPage) continue;
+      while (i > start.line + 1 && brokenRules(start.line, i).length > 0)
+        i -= 1;
+      return i;
+    }
+    return undefined;
   }
 
   function checkGeneratedText(

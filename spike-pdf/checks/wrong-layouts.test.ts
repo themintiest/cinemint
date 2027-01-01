@@ -101,6 +101,38 @@ const linesOfText = (count: number, word = "Mưa"): string =>
 const fill = (count: number): Draft => ["action", linesOfText(count)];
 const body = (page: Page | undefined): Page["lines"] => page?.lines ?? [];
 
+const unusual: [string, Draft[]][] = [
+  [
+    "a blank page between manual page breaks",
+    [
+      ["action", "a"],
+      ["action", "", "new page"],
+      ["action", "b", "new page"],
+      ["sceneHeading", "Int. Nhà"],
+      fill(80),
+    ],
+  ],
+  [
+    "a page full of line breaks",
+    [["action", `a${"\n".repeat(150)}b`], fill(60)],
+  ],
+  [
+    "spaces at the start of a line",
+    [
+      ["action", "  Mưa."],
+      ["character", "Lan"],
+      ["dialogue", "Dạ.\n  Vâng."],
+      ["transition", " Cắt sang:"],
+    ],
+  ],
+];
+for (const [name, drafts] of unusual)
+  test(`passes: ${name}`, async () => {
+    const blocks = toBlocks(toElements(drafts), a4);
+    const report = await check(drafts, paginate(blocks, capacity));
+    assert.deepEqual(problemsOf(report), []);
+  });
+
 // ---- Page breaks ----
 
 fails(

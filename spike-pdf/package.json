@@ -5,10 +5,10 @@
   "license": "GPL-3.0-or-later",
   "type": "module",
   "scripts": {
-    "typst": "node tools/get-typst.ts",
-    "pdf": "node src/main.ts",
     "export": "node src/export-all.ts",
     "check:pages": "node checks/check-all.ts",
+    "typst": "node tools/get-typst.ts",
+    "pdf": "node src/main.ts",
     "check": "tsc && node --test"
   },
   "dependencies": {
