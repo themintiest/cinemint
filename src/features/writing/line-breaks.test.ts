@@ -56,6 +56,7 @@ describe("words that need help", () => {
     "và-♥-rồi",
     "Lan-Mai🙂",
     "漢-字",
+    "ＡＢ",
   ])("%j stays in one piece", (text) => {
     expect(marked("action", { text: `Một ${text} hai` })).toEqual([text]);
   });
@@ -112,6 +113,9 @@ describe("words that need help", () => {
     "★",
     "✓",
     "→",
+    "1️⃣",
+    "#️⃣",
+    "©️",
   ])(
     "a long row of %s is left to the webview, because it may be too wide",
     (letter) => {

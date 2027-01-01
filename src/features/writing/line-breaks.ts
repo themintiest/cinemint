@@ -24,17 +24,18 @@ import { type ElementNode, elementNodes } from "./elements-in-document";
  * word wrongly as unsafe costs nothing but a <span>.
  */
 const SAFE_WORD =
-  /^[([{]*["'“‘«]*[\p{Script=Latin}\p{M}\d.,:;'’]*[.,:;!?…)\]}"'”’»]*$/u;
+  /^[([{]*["'“‘«]*(?:[a-zA-Z\d\u00c0-\u024f\u1e00-\u1eff.,:;'’]|[\u0300-\u036f])*[.,:;!?…)\]}"'”’»]*$/;
 
 /** One character alone, such as a dash between spaces, has no inside. */
 const neverBreaks = (word: string) => word.length < 2 || SAFE_WORD.test(word);
 
 /**
  * Characters as wide as the count assumes, in Courier New and in Cinemint Mono.
- * Another font may draw any other character, and much wider.
+ * Another font may draw any other character, and much wider. Accents may follow
+ * their letter, two at most, as in Vietnamese.
  */
 const ONE_WIDE =
-  /^[\p{M}\u0021-\u024f\u1e00-\u1eff\u2010-\u2024\u2026\u2027\u202f\u2030\u2039\u203a\u20a0-\u20bf]+$/u;
+  /^(?:[\u0021-\u024f\u1e00-\u1eff\u2010-\u2024\u2026\u2027\u202f\u2030\u2039\u203a\u20a0-\u20bf][\u0300-\u0304\u0306-\u030c\u031b\u0323-\u0328]{0,2})+$/;
 
 /** More than the widest symbol that was measured, 2.3 characters. */
 const OTHER_WIDTH = 3;
