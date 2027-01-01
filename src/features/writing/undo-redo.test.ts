@@ -57,6 +57,7 @@ class Writer {
       state: this.state,
       composing: this.composing,
       dispatch: this.dispatch,
+      hasFocus: () => true,
       endOfTextblock: (direction: string, { selection }: EditorState) => {
         const { parentOffset, parent } = selection.$head;
         return (
@@ -393,6 +394,29 @@ describe("redo", () => {
     expect(writer.state.selection.from).toBe(writer.startOf(0));
   });
 
+  test.each<[name: string, act: (writer: Writer) => void]>([
+    ["Tab", (writer) => writer.press("Tab")],
+    ["cut", (writer) => writer.cut()],
+    ["a type change", (writer) => writer.run(setElementType("shot"))],
+  ])("and undo again bring back the selection: %s", (_name, act) => {
+    const writer = new Writer([
+      element("1", "action", "Mưa"),
+      element("2", "action", "Gió"),
+    ]);
+    writer.select(writer.startOf(0), writer.startOf(0) + 3);
+    const before = writer.snapshot;
+    act(writer);
+    const after = writer.snapshot;
+    for (let count = 0; count < 3; count += 1) {
+      writer.run(undo);
+      expect(writer.snapshot).toEqual(before);
+      writer.select(writer.startOf(1) + 1);
+      writer.run(redo);
+      expect(writer.snapshot).toEqual(after);
+      writer.select(writer.startOf(1) + 1);
+    }
+  });
+
   test("is gone after a new edit, and not after moving the cursor", () => {
     const writer = new Writer([element("1", "action")]);
     writer.type("Mưa");
@@ -485,6 +509,14 @@ describe("keys", () => {
       press(writer, platform, { ...redoKey, keyCode, ...modifier });
       expect(writer.texts).toEqual(["Mưa"]);
     }
+  });
+
+  // ProseMirror tries a key again without Shift when nothing handles it.
+  test("redo with Caps Lock never undoes", () => {
+    const writer = typed();
+    const event = { key: "z", keyCode: 90, ctrlKey: true, shiftKey: true };
+    expect(press(writer, "windows", event)).toBe(true);
+    expect(writer.texts).toEqual(["Mưa"]);
   });
 
   test("the keys of one system do nothing on the other", () => {
@@ -600,18 +632,24 @@ describe("a generated mix of edits", () => {
     const steps = stepsToUndo(writer.state);
     expect(steps).toBeGreaterThan(20);
 
-    const undone: unknown[] = [];
-    while (stepsToUndo(writer.state) > 0) {
-      undone.push(writer.elements);
-      writer.run(undo);
-    }
-    expect(undone).toHaveLength(steps);
+    const walk = (command: Command) =>
+      Array.from({ length: steps }, () => {
+        writer.run(command);
+        return writer.snapshot;
+      });
+    const undone = walk(undo);
+    expect(stepsToUndo(writer.state)).toBe(0);
     expect(writer.elements).toEqual(first);
-
-    while (stepsToRedo(writer.state) > 0) {
-      writer.run(redo);
-      expect(writer.elements).toEqual(undone.pop());
-    }
+    const redone = walk(redo);
     expect(writer.elements).toEqual(last);
+
+    // Redo passes through the same screenplays as undo, in the other order.
+    const elementsOf = (snapshots: typeof undone) =>
+      snapshots.slice(0, -1).map(({ elements }) => elements);
+    expect(elementsOf(redone)).toEqual(elementsOf(undone).reverse());
+
+    // Going back and forth again also brings back every selection.
+    expect(walk(undo)).toEqual(undone);
+    expect(walk(redo)).toEqual(redone);
   });
 });

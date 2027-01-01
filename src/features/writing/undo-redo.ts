@@ -7,14 +7,16 @@ import {
   undo as undoInHistory,
   undoDepth,
 } from "@tiptap/pm/history";
-import { keymap } from "@tiptap/pm/keymap";
+import { keydownHandler } from "@tiptap/pm/keymap";
 import {
   type Command,
   type EditorState,
   Plugin,
   PluginKey,
   type SelectionBookmark,
+  type Transaction,
 } from "@tiptap/pm/state";
+import type { EditorView } from "@tiptap/pm/view";
 
 import { FIXED_SHORTCUTS, type KeyboardPlatform } from "../../core/shortcuts";
 import { asOwnStep, deletesSelection, endOwnSteps } from "./own-step";
@@ -25,30 +27,40 @@ const STEPS_KEPT = 1000;
 export const stepsToUndo = (state: EditorState) => undoDepth(state) as number;
 export const stepsToRedo = (state: EditorState) => redoDepth(state) as number;
 
-/** The selection after each step that can be undone or redone, oldest first. */
-const selectionsKey = new PluginKey<readonly SelectionBookmark[]>(
-  "selectionsAfterSteps",
+interface StepSelections {
+  before: SelectionBookmark;
+  after: SelectionBookmark;
+}
+
+/** One entry for each step that can be undone or redone, oldest first. */
+const selectionsKey = new PluginKey<readonly StepSelections[]>(
+  "stepSelections",
 );
 
 /**
- * Remembers where the cursor was after each step. The history remembers only
- * where it was before, and guesses on redo: it can choose the line below a new
- * one, or stay far away from a line whose type changes.
+ * Remembers the selection before and after each step. The history itself
+ * guesses after a redo: it can choose the line below a new one, or stay far
+ * away from a line whose type changes.
  */
-function selectionsAfterSteps() {
-  return new Plugin<readonly SelectionBookmark[]>({
+function stepSelections() {
+  return new Plugin<readonly StepSelections[]>({
     key: selectionsKey,
     state: {
       init: () => [],
-      apply(tr, selections, oldState, newState) {
-        if (!tr.docChanged || isHistoryTransaction(tr)) return selections;
-        const before = stepsToUndo(oldState);
+      apply(tr, steps, oldState, newState) {
+        if (!tr.docChanged || isHistoryTransaction(tr)) return steps;
+        const previous = stepsToUndo(oldState);
         const count = stepsToUndo(newState);
         // The history drops its oldest steps, several at a time.
-        const dropped = count < before ? before + 1 - count : 0;
+        const dropped = count < previous ? previous + 1 - count : 0;
+        const earlier = steps.slice(dropped, dropped + count - 1);
+        const continued = count === previous ? steps[count - 1] : undefined;
         return [
-          ...selections.slice(dropped, dropped + count - 1),
-          tr.selection.getBookmark(),
+          ...earlier,
+          {
+            before: continued?.before ?? oldState.selection.getBookmark(),
+            after: tr.selection.getBookmark(),
+          },
         ];
       },
     },
@@ -58,19 +70,26 @@ function selectionsAfterSteps() {
 // Neither command runs while an input method is composing, because it could
 // lose the letters being composed.
 
-export const undo: Command = (state, dispatch, view) =>
-  !view?.composing && undoInHistory(state, dispatch);
+export const undo: Command = (state, dispatch, view) => {
+  if (view?.composing) return false;
+  const step = selectionsKey.getState(state)?.[stepsToUndo(state) - 1];
+  return undoInHistory(state, dispatch && select(step?.before, dispatch));
+};
 
-export const redo: Command = (state, dispatch, view) =>
-  !view?.composing &&
-  redoInHistory(
-    state,
-    dispatch &&
-      ((tr) => {
-        const after = selectionsKey.getState(state)?.[stepsToUndo(state)];
-        dispatch(after ? tr.setSelection(after.resolve(tr.doc)) : tr);
-      }),
-  );
+export const redo: Command = (state, dispatch, view) => {
+  if (view?.composing) return false;
+  const step = selectionsKey.getState(state)?.[stepsToUndo(state)];
+  return redoInHistory(state, dispatch && select(step?.after, dispatch));
+};
+
+function select(
+  selection: SelectionBookmark | undefined,
+  dispatch: (tr: Transaction) => void,
+) {
+  return (tr: Transaction) => {
+    dispatch(selection ? tr.setSelection(selection.resolve(tr.doc)) : tr);
+  };
+}
 
 /** Undo in the menus of the webview, which has a history of its own. */
 function undoFromWebview() {
@@ -89,14 +108,66 @@ function undoFromWebview() {
   });
 }
 
+const TEXT_FIELD = "input, textarea, [contenteditable]";
+
+/**
+ * The keys work in the whole window, for example after a click beside the page,
+ * except in another text field, which has its own undo.
+ */
 export function undoRedoKeys(platform: KeyboardPlatform): Plugin {
   const { undo: undoKeys, redo: redoKeys } = FIXED_SHORTCUTS[platform];
-  return keymap(
+  const handleKeyDown = keydownHandler(
     Object.fromEntries([
-      ...undoKeys.map((key) => [key, undo] as const),
-      ...redoKeys.map((key) => [key, redo] as const),
+      ...undoKeys.map((key) => [key, takeKey(undo)] as const),
+      ...redoKeys.map((key) => [key, takeKey(redo)] as const),
     ]),
   );
+  return new Plugin({
+    props: { handleKeyDown },
+    view(view) {
+      const window = view.dom.ownerDocument.defaultView;
+      const onKeyDown = (event: KeyboardEvent) => {
+        const { target } = event;
+        if (event.defaultPrevented) return;
+        // The page is a text field too: the editor has handled its keys.
+        if (target instanceof Element && target.closest(TEXT_FIELD)) return;
+        if (handleKeyDown(view, event)) event.preventDefault();
+      };
+      window?.addEventListener("keydown", onKeyDown);
+      return {
+        destroy: () => window?.removeEventListener("keydown", onKeyDown),
+      };
+    },
+  });
+}
+
+/**
+ * Keeps the key also when there is nothing to undo or redo. Otherwise
+ * ProseMirror would try Ctrl+Shift+Z again as Ctrl+Z when Caps Lock is on.
+ */
+function takeKey(command: Command): Command {
+  return (_state, _dispatch, view) => {
+    if (!view || view.composing) return false;
+    runInEditor(command, view);
+    return true;
+  };
+}
+
+/** Runs a command with the focus on the page, without which it cannot scroll. */
+export function runInEditor(command: Command, view: EditorView): void {
+  if (!view.hasFocus()) view.focus();
+  command(view.state, view.dispatch, view);
+}
+
+/**
+ * Runs a command and leaves the focus where it is. Lending it to the page would
+ * not work: the editor can take it back a moment later.
+ */
+export function runOutsideEditor(command: Command, view: EditorView): void {
+  if (!command(view.state, view.dispatch, view)) return;
+  const { node } = view.domAtPos(view.state.selection.head);
+  const line = node instanceof Element ? node : node.parentElement;
+  line?.scrollIntoView({ block: "nearest" });
 }
 
 const platform = /Mac/.test(navigator.platform) ? "macos" : "windows";
@@ -111,7 +182,7 @@ export const undoRedo: Extensions = [
     name: "undoSteps",
     // After the history, whose new state the first one reads, and after all
     // plugins that add to a step.
-    addProseMirrorPlugins: () => [selectionsAfterSteps(), endOwnSteps()],
+    addProseMirrorPlugins: () => [stepSelections(), endOwnSteps()],
     dispatchTransaction({ transaction, next }) {
       const { state } = this.editor;
       next(
