@@ -302,3 +302,17 @@ test("a stored change is not written again over a newer one", async () => {
     typeShortcuts: { shot: "2" },
   });
 });
+
+test("the last choice also stays when it is the default of a type that another copy restored", async () => {
+  const store = inMemorySettingsStore('{"typeShortcuts": {"special": "j"}}');
+  const first = await openSettings(store, DEFAULTS);
+  const second = await openSettings(store, DEFAULTS);
+  first.change({ typeShortcuts: DEFAULT_TYPE_SHORTCUTS });
+  await settle();
+  second.change({ typeShortcuts: { shot: "k" } });
+  await settle();
+  expect(shortcutsOf(await openSettings(store, DEFAULTS))).toEqual(
+    shortcutsOf(second),
+  );
+  expect(shortcutsOf(second).shot).toBe("k");
+});

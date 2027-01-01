@@ -60,7 +60,11 @@ export async function openSettings(
         // Another running copy of the app can change the file later, so what is
         // stored is not written again.
         unstored = {};
-        const isStored = await storeChanges(store, storing);
+        const isStored = await storeChanges(
+          store,
+          storing,
+          () => state.settings,
+        );
         if (!isStored) unstored = mergeChanges(storing, unstored);
         setState({ ...state, isStored });
       });
@@ -75,13 +79,14 @@ export async function openSettings(
 async function storeChanges(
   store: SettingsStore,
   changes: SettingsChanges,
+  getCurrent: () => Settings,
 ): Promise<boolean> {
   const file = await store.read();
   // Writing now could remove settings that only cannot be read at the moment.
   if (file.status === "failed") return false;
   const stored = file.status === "read" ? parseSettings(file.content) : {};
   const result = await store.write(
-    formatSettings(withChanges(stored, changes)),
+    formatSettings(withChanges(stored, changes, getCurrent())),
   );
   return result.status === "saved";
 }

@@ -147,6 +147,9 @@ export function TypeShortcutSettings({
                   setRecording(isRecording ? null : { type });
                 }}
                 onKeyDown={(event) => onKeyDown(event, type)}
+                // In WebKit, a press would take the focus off the button. That
+                // ends the recording, and the click would start a new one.
+                onMouseDown={(event) => event.preventDefault()}
                 type="button"
               >
                 {isRecording ? t("typeShortcuts.waiting") : shortcut}

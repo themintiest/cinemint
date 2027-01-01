@@ -80,10 +80,14 @@ export function mergeChanges<T extends SettingsChanges>(
   };
 }
 
-/** Adds changes to the content of the file, and keeps everything else in it. */
+/**
+ * Adds changes to the content of the file, and keeps everything else in it.
+ * `current` has the changes already.
+ */
 export function withChanges(
   stored: StoredSettings,
   { typeShortcuts, ...changes }: SettingsChanges,
+  current: Settings,
 ): StoredSettings {
   const next = { ...stored, ...changes };
   return typeShortcuts
@@ -92,6 +96,7 @@ export function withChanges(
         typeShortcuts: storedTypeShortcuts(
           asGroup(stored.typeShortcuts),
           typeShortcuts,
+          current.typeShortcuts,
         ),
       }
     : next;
@@ -100,23 +105,29 @@ export function withChanges(
 /**
  * Only the keys that differ from their default, so that the others follow a
  * default that changes in a later version. Bad keys go, because a duplicate
- * could become valid through the change. So do keys that a change now takes:
- * another running copy of the app can have stored them.
+ * could become valid through the change.
+ *
+ * Another running copy of the app can have stored a key that this one has just
+ * given to another type. Then the keys of this one replace all of them, because
+ * the last choice counts.
  */
 function storedTypeShortcuts(
   stored: StoredSettings,
   changes: Partial<TypeShortcuts>,
+  current: TypeShortcuts,
 ): StoredSettings | undefined {
-  const next = { ...validTypeShortcuts(stored, KEYBOARD_PLATFORM), ...changes };
-  const taken = Object.values(changes);
+  const merged = {
+    ...validTypeShortcuts(stored, KEYBOARD_PLATFORM),
+    ...changes,
+  };
+  const hasDuplicate =
+    new Set(Object.values(merged)).size < TYPES_WITH_SHORTCUT.length;
+  const next = hasDuplicate ? current : merged;
   const keys: Record<string, unknown> = { ...stored };
   for (const type of TYPES_WITH_SHORTCUT) {
     const key = next[type];
-    const isLeftOut =
-      key === DEFAULT_TYPE_SHORTCUTS[type] ||
-      (!changes[type] && taken.includes(key));
     // JSON leaves out a value that is undefined.
-    keys[type] = isLeftOut ? undefined : key;
+    keys[type] = key === DEFAULT_TYPE_SHORTCUTS[type] ? undefined : key;
   }
   const isEmpty = Object.values(keys).every((key) => key === undefined);
   return isEmpty ? undefined : keys;

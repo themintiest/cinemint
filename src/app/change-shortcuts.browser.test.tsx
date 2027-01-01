@@ -228,3 +228,12 @@ test("in a low window, the warning and Close stay visible", async () => {
     await expect.element(close).toBeInViewport({ ratio: 1 });
   }
 });
+
+test("a second click on the button ends the recording", async () => {
+  await openDialog();
+  const waiting = dialog.getByText("Press keys…");
+  await userEvent.click(change("Shot"));
+  await expect.element(waiting).toBeVisible();
+  await userEvent.click(change("Shot"));
+  await expect.element(waiting).not.toBeInTheDocument();
+});
