@@ -99,24 +99,39 @@ describe("words that need help", () => {
     ]);
   });
 
-  test("a long word with letters wider than one character is left to the webview", () => {
-    for (const letter of [
-      "漢",
-      "か",
-      "한",
-      "Ａ",
-      "！",
-      "、",
-      "🙂",
-      "🇻🇳",
-      "❤️",
-    ]) {
+  test.each([
+    "漢",
+    "か",
+    "한",
+    "Ａ",
+    "！",
+    "、",
+    "🙂",
+    "🇻🇳",
+    "❤️",
+    "★",
+    "✓",
+    "→",
+  ])(
+    "a long row of %s is left to the webview, because it may be too wide",
+    (letter) => {
       // Fewer letters than the count, and still too wide for the line.
       expect(marked("dialogue", { text: letter.repeat(30) })).toEqual([]);
       expect(marked("dialogue", { text: letter.repeat(80) })).toEqual([]);
-    }
-    // These have the width of every other letter.
-    expect(marked("dialogue", { text: "®".repeat(40) })).toHaveLength(2);
+      // A part that would fit does not stand between parts that do not.
+      expect(
+        marked("dialogue", { text: "a".repeat(40) + letter.repeat(40) }),
+      ).toEqual([]);
+    },
+  );
+
+  test("one wide letter does not let a word break that fits", () => {
+    const text = "xin-chào-các-bạn-nhé-mọi-người🙂";
+    expect(marked("dialogue", { text })).toEqual([text]);
+    expect(marked("dialogue", { text: `${"a-".repeat(20)}🙂` })).toEqual([
+      `${"a-".repeat(17)}a +cut`,
+      "-a-a-🙂",
+    ]);
   });
 });
 

@@ -6,7 +6,11 @@ import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import { ELEMENT_STYLES, type ElementType } from "../../core/element-types";
 import { charactersPerLine } from "../../core/page-measures";
 import type { PageStyle } from "../../core/page-style";
-import { wordPieces } from "../../core/word-pieces";
+import {
+  charactersOf,
+  type WordPiece,
+  wordPieces,
+} from "../../core/word-pieces";
 import { type ElementNode, elementNodes } from "./elements-in-document";
 
 // The webview wraps the lines itself, in boxes as wide as the count, so typing
@@ -22,12 +26,27 @@ import { type ElementNode, elementNodes } from "./elements-in-document";
 const SAFE_WORD =
   /^[([{]*["'“‘«]*[\p{Script=Latin}\p{M}\d.,:;'’]*[.,:;!?…)\]}"'”’»]*$/u;
 
+/** One character alone, such as a dash between spaces, has no inside. */
+const neverBreaks = (word: string) => word.length < 2 || SAFE_WORD.test(word);
+
 /**
- * Letters that are up to twice as wide as one of a Courier font: those of East
- * Asia, with their punctuation and full-width forms, and emoji.
+ * Characters as wide as the count assumes, in Courier New and in Cinemint Mono.
+ * Another font may draw any other character, and much wider.
  */
-const WIDE_LETTER =
-  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u3000-\u303f\uff01-\uff60\p{Emoji_Presentation}\p{Regional_Indicator}\ufe0f]/u;
+const ONE_WIDE =
+  /^[\p{M}\u0021-\u024f\u1e00-\u1eff\u2010-\u2024\u2026\u2027\u202f\u2030\u2039\u203a\u20a0-\u20bf]+$/u;
+
+/** More than the widest symbol that was measured, 2.3 characters. */
+const OTHER_WIDTH = 3;
+
+function mayBeWiderThan(columns: number, text: string): boolean {
+  if (ONE_WIDE.test(text)) return false;
+  const width = charactersOf(text).reduce(
+    (sum, character) => sum + (ONE_WIDE.test(character) ? 1 : OTHER_WIDTH),
+    0,
+  );
+  return width > columns;
+}
 
 export interface MarkedWord {
   from: number;
@@ -42,34 +61,36 @@ export function wordsToMark(element: Node, pageStyle: PageStyle): MarkedWord[] {
   const text = element.textContent;
   // The ")" counts, and so does the "(", which stands beside every line.
   const columns = charactersPerLine(type, pageStyle) - (parentheses ? 1 : 0);
-  const pieces = wordPieces(parentheses ? `${text})` : text, columns);
+  const shown = parentheses ? `${text})` : text;
+  const words: WordPiece[][] = [];
+  for (const piece of wordPieces(shown, columns)) {
+    const word = words.at(-1);
+    if (word?.at(-1)?.isCut) word.push(piece);
+    else words.push([piece]);
+  }
 
   const marked: MarkedWord[] = [];
-  let isCutBefore = false;
-  for (const { from, to: end, isCut } of pieces) {
-    const to = Math.min(end, text.length);
-    const isPartOfLongWord = isCut || isCutBefore;
-    isCutBefore = isCut;
-    const word = text.slice(from, to);
-    // The count does not say whether these fit. A word that may be too wide is
-    // left to the webview, which wraps it by width.
-    const mayBeTooWide = isPartOfLongWord || word.length * 2 > columns;
-    if (mayBeTooWide && WIDE_LETTER.test(word)) continue;
-    // One character alone, such as a dash between spaces, has no inside.
-    const isSafe = word.length < 2 || SAFE_WORD.test(word);
-    if (from === to || (!isPartOfLongWord && isSafe)) continue;
+  for (const word of words) {
+    const parts = word.map(({ from, to }) => shown.slice(from, to));
+    if (parts.length === 1 && parts.every(neverBreaks)) continue;
+    // The count does not say where these fit, so the webview wraps the whole
+    // word by width.
+    if (parts.some((part) => mayBeWiderThan(columns, part))) continue;
 
-    // Formatting splits a word into several spans. Each but the last must hold
-    // on to the next one.
-    element.forEach((run, offset) => {
-      const start = Math.max(from, offset);
-      const stop = Math.min(to, offset + run.nodeSize);
-      if (start >= stop) return;
-      const classes = ["unbroken"];
-      if (start > from) classes.push("unbroken-joined");
-      if (isCut && stop === to) classes.push("unbroken-cut");
-      marked.push({ from: start, to: stop, className: classes.join(" ") });
-    });
+    for (const { from, to: end, isCut } of word) {
+      const to = Math.min(end, text.length);
+      // Formatting splits a piece into several spans. Each but the last must
+      // hold on to the next one.
+      element.forEach((run, offset) => {
+        const start = Math.max(from, offset);
+        const stop = Math.min(to, offset + run.nodeSize);
+        if (start >= stop) return;
+        const classes = ["unbroken"];
+        if (start > from) classes.push("unbroken-joined");
+        if (isCut && stop === to) classes.push("unbroken-cut");
+        marked.push({ from: start, to: stop, className: classes.join(" ") });
+      });
+    }
   }
   return marked;
 }
