@@ -55,3 +55,23 @@ export function deletesSelection(
       doc.textBetween(0, from) + doc.textBetween(to, doc.content.size)
   );
 }
+
+/**
+ * Prepares each transaction for the history. Selected text that a change
+ * removes must come back with one undo, also when it was typed just before.
+ */
+export function separateSelection(
+  state: EditorState,
+  tr: Transaction,
+  previousComposition: unknown,
+): Transaction {
+  if (deletesSelection(state, tr)) return asOwnStep(tr);
+
+  const composition: unknown = tr.getMeta("composition");
+  const isSameWord =
+    composition !== undefined && composition === previousComposition;
+  // Only the step before ends: the rest of the new text belongs to this one.
+  return tr.docChanged && !state.selection.empty && !isSameWord
+    ? closeHistory(tr)
+    : tr;
+}

@@ -15,7 +15,7 @@ import { fromEditorDocument, toEditorContent } from "./conversion";
 import { editorExtensions } from "./editor-extensions";
 import { elementNodes } from "./elements-in-document";
 import { createLineBreaks } from "./line-breaks";
-import { asOwnStep, deletesSelection } from "./own-step";
+import { asOwnStep, deletesSelection, separateSelection } from "./own-step";
 import { setElementType } from "./set-element-type";
 import {
   redo,
@@ -44,6 +44,7 @@ class Writer {
   state: EditorState;
   time = 1000;
   composing = false;
+  composition: unknown;
 
   constructor(elements: ScreenplayElement[]) {
     this.state = EditorState.create({
@@ -70,7 +71,8 @@ class Writer {
   dispatch = (tr: Transaction) => {
     tr.setTime(this.time);
     // What the editor does with each transaction before it applies it.
-    const marked = deletesSelection(this.state, tr) ? asOwnStep(tr) : tr;
+    const marked = separateSelection(this.state, tr, this.composition);
+    this.composition = tr.getMeta("composition") ?? this.composition;
     this.state = this.state.apply(marked);
   };
 
@@ -190,6 +192,32 @@ describe("typing", () => {
     writer.type("x");
     writer.run(undo);
     expect(writer.texts).toEqual(["Mưa", "Gió."]);
+  });
+
+  test.each([undefined, 1])(
+    "over a word that was just typed keeps that word, composition %s",
+    (composition) => {
+      const writer = new Writer([element("1", "action")]);
+      writer.type("Lan");
+      writer.select(writer.startOf(0) + 3, writer.startOf(0));
+      const selected = writer.snapshot;
+      writer.type("Mai", composition);
+      expect(writer.texts).toEqual(["Mai"]);
+      writer.run(undo);
+      expect(writer.snapshot).toEqual(selected);
+      writer.run(undo);
+      expect(writer.texts).toEqual([""]);
+    },
+  );
+
+  test("a selection inside the word being composed does not split it", () => {
+    const writer = new Writer([element("1", "action")]);
+    writer.type("toi", 1);
+    writer.select(writer.startOf(0) + 1, writer.startOf(0) + 2);
+    writer.type("ô", 1);
+    expect(writer.texts).toEqual(["tôi"]);
+    writer.run(undo);
+    expect(writer.texts).toEqual([""]);
   });
 
   test("with an input method that composes, a step never ends inside a word", () => {

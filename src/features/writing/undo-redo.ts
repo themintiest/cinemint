@@ -19,7 +19,7 @@ import {
 import type { EditorView } from "@tiptap/pm/view";
 
 import { FIXED_SHORTCUTS, type KeyboardPlatform } from "../../core/shortcuts";
-import { asOwnStep, deletesSelection, endOwnSteps } from "./own-step";
+import { endOwnSteps, separateSelection } from "./own-step";
 
 const STEPS_KEPT = 1000;
 
@@ -197,13 +197,12 @@ export const undoRedo: Extensions = [
     // After the history, whose new state the first one reads, and after all
     // plugins that add to a step.
     addProseMirrorPlugins: () => [stepSelections(), endOwnSteps()],
+    addStorage: (): { composition: unknown } => ({ composition: undefined }),
     dispatchTransaction({ transaction, next }) {
       const { state } = this.editor;
-      next(
-        deletesSelection(state, transaction)
-          ? asOwnStep(transaction)
-          : transaction,
-      );
+      const previous = this.storage.composition;
+      this.storage.composition = transaction.getMeta("composition") ?? previous;
+      next(separateSelection(state, transaction, previous));
     },
   }),
   UndoRedo.extend({ addKeyboardShortcuts: () => ({}) }).configure({
