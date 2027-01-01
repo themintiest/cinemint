@@ -28,6 +28,7 @@ import {
   useDialogOverPage,
   useFontIsMissing,
   useScreenplayEditor,
+  waitForWord,
 } from "../features/writing";
 import { KEYBOARD_PLATFORM } from "../shared/keyboard";
 import type { AppServices } from "./composition";
@@ -66,6 +67,7 @@ export function App({ documentFile, setWindowTitle, settings }: AppServices) {
     const screenplayEditor: ScreenplayEditor = {
       read: () => readContent(editor),
       endWord: () => endWord(editor),
+      waitForWord: () => waitForWord(editor),
       load: (...content) => loadScreenplay(editor, ...content),
     };
     try {

@@ -254,7 +254,16 @@ describe("the question about unsaved changes", () => {
   test.each([
     ["Escape", () => type("{Escape}")],
     ["the Cancel button", () => userEvent.click(answer("Cancel"))],
-    ["Enter held on Cancel", () => type("{Tab}{Tab}{Enter>20/}")],
+    [
+      "Enter held on Cancel",
+      async () => {
+        await type("{Tab}");
+        await expect.element(answer("Don’t save")).toHaveFocus();
+        await type("{Tab}");
+        await expect.element(answer("Cancel")).toHaveFocus();
+        await type("{Enter>20/}");
+      },
+    ],
   ])("%s changes nothing, not even the selection", async (_name, cancel) => {
     await cancel();
     await expect.element(question).not.toBeInTheDocument();
@@ -318,6 +327,27 @@ test("what is typed while a slow drive reads the file is not lost", async () => 
   await expect.element(page.getByRole("dialog")).toBeVisible();
 });
 
+test("keys meant for the page do not answer a question that comes late", async () => {
+  let finish: (() => void) | undefined;
+  read = () => new Promise<void>((resolve) => (finish = resolve));
+  await press("o");
+  await expect.poll(() => finish).toBeDefined();
+  await type("Gió");
+  await new Promise((resolve) => setTimeout(resolve, 600));
+  finish?.();
+  await expect.element(question).toBeVisible();
+  await expect
+    .poll(() => question.element().contains(document.activeElement))
+    .toBe(true);
+  await type(" {Enter}to");
+  await expect.element(question).toBeVisible();
+  expect(files.size).toBe(1);
+  expect(text()).toBe("Gió");
+  // The keyboard still reaches the answers.
+  await type("{Tab}");
+  await expect.element(answer("Save")).toHaveFocus();
+});
+
 // Only Chromium lets a test act as an input method.
 describe.runIf(server.browser === "chromium")("a word being composed", () => {
   const compose = (word: string) =>
@@ -365,6 +395,28 @@ describe.runIf(server.browser === "chromium")("a word being composed", () => {
       await expect.poll(text).toBe(key === "n" ? "X" : `X${PAGE_TEXT}`);
     },
   );
+
+  test("is not cut short when a slow drive answers", async () => {
+    let finish: (() => void) | undefined;
+    read = () => new Promise<void>((resolve) => (finish = resolve));
+    await press("o");
+    await expect.poll(() => finish).toBeDefined();
+    await compose("Hue");
+    const events: string[] = [];
+    for (const event of ["blur", "compositionend"]) {
+      document
+        .querySelector(".screenplay-page")
+        ?.addEventListener(event, () => events.push(event));
+    }
+    finish?.();
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(events).toEqual([]);
+    expect(question.query()).toBeNull();
+
+    await cdp().send("Input.insertText", { text: "Huế" });
+    await expect.element(question).toBeVisible();
+    expect(text()).toBe("Huế");
+  });
 
   test("in an empty screenplay counts as text", async () => {
     await compose("Huế");

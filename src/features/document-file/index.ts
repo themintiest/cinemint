@@ -6,6 +6,7 @@ export {
   saveStatus,
   type ScreenplayEditor,
   type UnsavedChangesAnswer,
+  type UnsavedChangesQuestion,
 } from "./document-file";
 export { OpenProblemNotice } from "./open-problem-notice";
 export { SaveProblemNotice } from "./save-problem-notice";

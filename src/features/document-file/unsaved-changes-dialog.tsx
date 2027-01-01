@@ -1,12 +1,14 @@
 import { AlertDialog } from "@base-ui/react/alert-dialog";
+import { useRef } from "react";
 import { useTranslation } from "react-i18next";
 
-import type { UnsavedChangesAnswer } from "./document-file";
+import type {
+  UnsavedChangesAnswer,
+  UnsavedChangesQuestion,
+} from "./document-file";
 
-interface UnsavedChangesDialogProps {
+interface UnsavedChangesDialogProps extends UnsavedChangesQuestion {
   isOpen: boolean;
-  /** The name of the screenplay with the changes. */
-  name: string;
   onAnswer: (answer: UnsavedChangesAnswer) => void;
 }
 
@@ -18,9 +20,12 @@ const OTHER_BUTTON = `${BUTTON} border border-control bg-card hover:bg-accent`;
 export function UnsavedChangesDialog({
   isOpen,
   name,
+  isExpected,
   onAnswer,
 }: UnsavedChangesDialogProps) {
   const { t } = useTranslation();
+  const popup = useRef<HTMLDivElement>(null);
+  const saveButton = useRef<HTMLButtonElement>(null);
   return (
     <AlertDialog.Root
       // Escape. A click beside the question does not answer it.
@@ -39,6 +44,9 @@ export function UnsavedChangesDialog({
           className="fixed top-1/2 left-1/2 z-50 max-h-[calc(100vh-2rem)] w-112 max-w-[calc(100vw-2rem)] -translate-1/2 overflow-y-auto rounded-lg bg-card p-6 shadow-page outline-none"
           // The app puts the focus back where it was.
           finalFocus={false}
+          // On the popup itself, Space and Enter do nothing.
+          initialFocus={isExpected ? saveButton : popup}
+          ref={popup}
         >
           <AlertDialog.Title className="mb-2 text-lg font-semibold wrap-anywhere">
             {t("unsavedChanges.title", { name })}
@@ -46,11 +54,11 @@ export function UnsavedChangesDialog({
           <AlertDialog.Description className="text-sm">
             {t("unsavedChanges.message")}
           </AlertDialog.Description>
-          {/* Save comes first, so it has the focus when the dialog opens. */}
           <div className="mt-6 flex flex-wrap justify-end gap-2">
             <button
               className={`${BUTTON} bg-primary text-primary-foreground hover:bg-primary-hover`}
               onClick={() => onAnswer("save")}
+              ref={saveButton}
               type="button"
             >
               {t("unsavedChanges.save")}

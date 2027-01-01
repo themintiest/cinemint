@@ -77,8 +77,13 @@ export type ReadDocumentContent = () => DocumentContent;
 /** The editor, as far as replacing its screenplay needs it. */
 export interface ScreenplayEditor {
   read: ReadDocumentContent;
-  /** Waits until a word that is being composed is in the content. */
+  /** Ends a word that is being composed. Only at once after a command. */
   endWord(): Promise<void>;
+  /**
+   * Waits until no word is being composed. After a wait the writer can be
+   * typing again, and nothing may cut that word short.
+   */
+  waitForWord(): Promise<void>;
   /**
    * Replaces everything in the editor, also the undo steps, or throws and
    * changes nothing. Gives the new content as the editor holds it.
@@ -91,10 +96,22 @@ export interface ScreenplayEditor {
 
 export type UnsavedChangesAnswer = "save" | "dontSave" | "cancel";
 
-/** Asks what to do with the unsaved changes of this screenplay. */
+export interface UnsavedChangesQuestion {
+  /** The name of the screenplay with the changes. */
+  name: string;
+  /**
+   * False when the question comes late. The writer can be typing again then,
+   * and the next key must not answer it.
+   */
+  isExpected: boolean;
+}
+
 export type AskAboutUnsavedChanges = (
-  name: string,
+  question: UnsavedChangesQuestion,
 ) => Promise<UnsavedChangesAnswer>;
+
+/** After a command, the writer waits about this long before typing again. */
+const EXPECTED_WITHIN_MS = 500;
 
 export interface DocumentFile {
   state: Pick<
@@ -327,11 +344,12 @@ export function createDocumentFile({
     prepare: () => Promise<T | null>,
     replace: (prepared: T) => void,
   ): Promise<boolean> {
+    const startedAt = performance.now();
     let givenUp: DocumentContent | null = null;
     for (;;) {
       const prepared = await prepare();
       if (prepared === null) return false;
-      await editor.endWord();
+      await editor.waitForWord();
       if (runningSaves.size > 0) {
         await Promise.allSettled(runningSaves);
         continue;
@@ -349,7 +367,10 @@ export function createDocumentFile({
         return true;
       }
 
-      const answer = await ask(file?.name ?? names.untitled);
+      const answer = await ask({
+        name: file?.name ?? names.untitled,
+        isExpected: performance.now() - startedAt < EXPECTED_WITHIN_MS,
+      });
       if (answer === "cancel") return false;
       if (answer === "dontSave") givenUp = content;
       else if (!(await track(save(editor.read, names)))) return false;
@@ -394,15 +415,16 @@ export function createDocumentFile({
     ask: AskAboutUnsavedChanges,
     names: SaveNames,
   ) {
-    return leaveOnce(() =>
-      leave(
+    return leaveOnce(async () => {
+      await editor.endWord();
+      return leave(
         editor,
         ask,
         names,
         () => Promise.resolve(blankScreenplay()),
         (blank) => replaceWith(editor, blank, null),
-      ),
-    );
+      );
+    });
   }
 
   function open(

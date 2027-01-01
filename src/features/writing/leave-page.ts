@@ -37,6 +37,11 @@ export async function endWord(editor: Editor): Promise<void> {
   if (isComposing && !editor.isDestroyed) view.focus();
 }
 
+/** Waits for a word that is being composed, and lets the writer finish it. */
+export function waitForWord(editor: Editor): Promise<void> {
+  return finishWord(editor.view, true);
+}
+
 /**
  * Makes the page read-only while a dialog covers it. Moving the focus is not
  * enough: WebKit sends keys to the selection wherever the focus is. Returns the

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   AskAboutUnsavedChanges,
   UnsavedChangesAnswer,
+  UnsavedChangesQuestion,
 } from "../features/document-file";
 import { useDialogOverPage } from "../features/writing";
 
@@ -14,14 +15,17 @@ import { useDialogOverPage } from "../features/writing";
  */
 export function useUnsavedChangesQuestion(editor: Editor | null) {
   const { isOpen, open, close } = useDialogOverPage(editor);
-  const [name, setName] = useState("");
+  const [question, setQuestion] = useState<UnsavedChangesQuestion>({
+    name: "",
+    isExpected: true,
+  });
   const answer = useRef<UnsavedChangesAnswer>("cancel");
   const giveAnswer = useRef<(answer: UnsavedChangesAnswer) => void>(null);
 
   const ask: AskAboutUnsavedChanges = useCallback(
-    (name) =>
+    (asked) =>
       new Promise((resolve) => {
-        setName(name);
+        setQuestion(asked);
         giveAnswer.current = resolve;
         open();
       }),
@@ -38,7 +42,7 @@ export function useUnsavedChangesQuestion(editor: Editor | null) {
     ask,
     dialog: {
       isOpen,
-      name,
+      ...question,
       onAnswer: (chosen: UnsavedChangesAnswer) => {
         answer.current = chosen;
         close();

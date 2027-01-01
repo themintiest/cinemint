@@ -77,6 +77,9 @@ function open(stub: Partial<FileStore> = {}) {
   const editor = {
     read: vi.fn(() => typed),
     endWord: vi.fn<ScreenplayEditor["endWord"]>(() => Promise.resolve()),
+    waitForWord: vi.fn<ScreenplayEditor["waitForWord"]>(() =>
+      Promise.resolve(),
+    ),
     load: vi.fn<ScreenplayEditor["load"]>((elements) => {
       typed = new TypedText(elements[0]?.content[0]?.text ?? "");
       return typed;
@@ -889,7 +892,9 @@ describe.each(["startNew", "openFile"] as const)(
     test("Cancel changes nothing", async () => {
       const { screenplay, expectNoChange } = await withChanges();
       expect(await screenplay[way]()).toBe(false);
-      expect(screenplay.ask.mock.calls).toEqual([["Mưa Đêm ở Huế"]]);
+      expect(screenplay.ask.mock.calls).toEqual([
+        [{ name: "Mưa Đêm ở Huế", isExpected: true }],
+      ]);
       expectNoChange();
       expect(screenplay.textIn(PATH)).toBe("Mưa");
     });
@@ -951,7 +956,10 @@ describe.each(["startNew", "openFile"] as const)(
       screenplay.ask.mockResolvedValue("save");
       screenplay.chooseSavePath.mockResolvedValueOnce(null);
       expect(await screenplay[way]()).toBe(false);
-      expect(screenplay.ask).toHaveBeenCalledWith("Chưa đặt tên");
+      expect(screenplay.ask).toHaveBeenCalledWith({
+        name: "Chưa đặt tên",
+        isExpected: true,
+      });
       expect(screenplay.text()).toBe("Gió");
 
       expect(await screenplay[way]()).toBe(true);
@@ -962,7 +970,7 @@ describe.each(["startNew", "openFile"] as const)(
     test("text typed after the answer is asked about again", async () => {
       const { screenplay } = await withChanges();
       screenplay.ask.mockImplementationOnce(() => {
-        screenplay.editor.endWord.mockImplementationOnce(() => {
+        screenplay.editor.waitForWord.mockImplementationOnce(() => {
           screenplay.type("Mưa rất to");
           return Promise.resolve();
         });
