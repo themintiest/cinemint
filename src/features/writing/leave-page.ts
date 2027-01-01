@@ -24,6 +24,20 @@ export async function finishWord(
 }
 
 /**
+ * Makes the input method finish the word that it is composing, and waits until
+ * the whole word is in the document. The focus stays on the page.
+ */
+export async function endWord(editor: Editor): Promise<void> {
+  const { view } = editor;
+  const isComposing = view.composing;
+  // Losing the focus is the only thing that ends a word everywhere.
+  if (isComposing) view.dom.blur();
+  // A word can also have ended just before this, without being read yet.
+  await finishWord(view, true);
+  if (isComposing && !editor.isDestroyed) view.focus();
+}
+
+/**
  * Makes the page read-only while a dialog covers it. Moving the focus is not
  * enough: WebKit sends keys to the selection wherever the focus is. Returns the
  * function that makes the page editable again, with the same selection, and

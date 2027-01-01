@@ -1,6 +1,7 @@
 export { readContent, type WritingContent } from "./content";
 export { ElementTypeMenu } from "./element-type-menu";
-export { returnToPage } from "./leave-page";
+export { endWord, returnToPage } from "./leave-page";
+export { loadScreenplay } from "./load-screenplay";
 export { MissingFontNotice } from "./missing-font-notice";
 export { ScreenplayPage } from "./screenplay-page";
 export { UndoRedoButtons } from "./undo-redo-buttons";

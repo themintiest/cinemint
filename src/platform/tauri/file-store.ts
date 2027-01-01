@@ -1,10 +1,11 @@
 import { invoke } from "@tauri-apps/api/core";
 
 import type {
+  ChooseOpenPath,
   ChooseSavePath,
-  FailureReason,
   FileStore,
   IsSameFile,
+  ReadFailureReason,
   SavePlace,
   WriteResult,
 } from "../../features/document-file/ports";
@@ -14,13 +15,16 @@ import type {
 export const fileStore: FileStore = {
   read: (path) =>
     invoke<{ content: string; hash: string }>("read_text_file", { path }).catch(
-      (reason: FailureReason) => {
+      (reason: ReadFailureReason) => {
         throw new Error(reason);
       },
     ),
   write: (path, content, expectedHash) =>
     invoke<WriteResult>("write_text_file", { path, content, expectedHash }),
 };
+
+export const chooseOpenPath: ChooseOpenPath = ({ fileType, extension }) =>
+  invoke<string | null>("choose_open_path", { fileType, extension });
 
 export const chooseSavePath: ChooseSavePath = ({
   suggestedName,

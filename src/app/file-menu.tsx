@@ -8,9 +8,9 @@ import { KEYBOARD_PLATFORM } from "../shared/keyboard";
 import { TEXT_FIELD } from "../shared/text-field";
 import { ShortcutLabel } from "../shared/ui/shortcut-label";
 
-export type FileCommand = "save" | "saveAs";
+export const FILE_COMMANDS = ["new", "open", "save", "saveAs"] as const;
 
-const COMMANDS: readonly FileCommand[] = ["save", "saveAs"];
+export type FileCommand = (typeof FILE_COMMANDS)[number];
 
 interface FileMenuProps {
   /** Takes the focus back to the page first, for the writer to go on typing. */
@@ -46,7 +46,7 @@ export function FileMenu({ onCommand }: FileMenuProps) {
               !hasChosen.current && !document.activeElement?.matches(TEXT_FIELD)
             }
           >
-            {COMMANDS.map((command) => (
+            {FILE_COMMANDS.map((command) => (
               <Menu.Item
                 key={command}
                 className="flex cursor-default items-center justify-between rounded-sm px-2 py-1.5 text-sm outline-none select-none data-highlighted:bg-accent"

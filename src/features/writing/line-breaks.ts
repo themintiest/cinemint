@@ -193,6 +193,16 @@ export function lineBreaks(pageStyle: PageStyle): Plugin<LineBreaksState> {
   });
 }
 
+/** The same plugins, for a screenplay with another page style. */
+export function withPageStyle(
+  plugins: readonly Plugin[],
+  pageStyle: PageStyle,
+): Plugin[] {
+  return plugins.map((plugin) =>
+    plugin.spec.key === lineBreaksKey ? lineBreaks(pageStyle) : plugin,
+  );
+}
+
 export function createLineBreaks(pageStyle: PageStyle) {
   return Extension.create({
     name: "lineBreaks",

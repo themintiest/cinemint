@@ -5,6 +5,7 @@
   "windows": ["main"],
   "permissions": [
     "core:window:allow-set-title",
+    "allow-choose-open-path",
     "allow-choose-save-path",
     "allow-is-same-file",
     "allow-read-settings",

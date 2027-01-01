@@ -23,6 +23,8 @@
   },
   "file": {
     "menu": "Tệp",
+    "new": "Mới",
+    "open": "Mở…",
     "save": "Lưu",
     "saveAs": "Lưu thành…",
     "type": "Kịch bản Cinemint"
@@ -34,6 +36,14 @@
   "languageName": "Tiếng Việt",
   "missingFont": {
     "message": "Máy này không có phông {{missing}} nên kịch bản đang hiển thị bằng {{shown}}. Phông lưu trong file vẫn là {{missing}}.",
+    "close": "Đóng"
+  },
+  "openProblem": {
+    "damaged": "Không mở được “{{name}}” vì file bị hỏng hoặc không phải kịch bản Cinemint. Cinemint không thay đổi file này.",
+    "newerVersion": "Không mở được “{{name}}” vì file được tạo bằng phiên bản Cinemint mới hơn. Hãy cập nhật Cinemint để mở. File vẫn được giữ nguyên.",
+    "noPermission": "Không mở được “{{name}}” vì Cinemint không được phép đọc file này.",
+    "locked": "Không mở được “{{name}}” vì một chương trình khác đang dùng file này. Hãy đóng chương trình đó rồi mở lại.",
+    "unavailable": "Không mở được “{{name}}” vì Cinemint không đọc được file này. Hãy kiểm tra xem file và ổ đĩa chứa nó còn ở đó không.",
     "close": "Đóng"
   },
   "saveProblem": {
@@ -70,6 +80,13 @@
   "typeMenu": {
     "label": "Loại dòng: {{type}}",
     "mixed": "Nhiều loại"
+  },
+  "unsavedChanges": {
+    "title": "Lưu thay đổi trong “{{name}}”?",
+    "message": "Những thay đổi chưa lưu sẽ mất nếu bạn không lưu.",
+    "save": "Lưu",
+    "dontSave": "Không lưu",
+    "cancel": "Hủy"
   },
   "window": {
     "title": "{{name}} - Cinemint"

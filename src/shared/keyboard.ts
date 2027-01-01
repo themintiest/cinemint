@@ -7,7 +7,7 @@ export const KEYBOARD_PLATFORM: KeyboardPlatform = /Mac/.test(
   : "windows";
 
 /** Covers the page while it is open, so the keys of the page do nothing. */
-export const POPUP = '[role="menu"], [role="dialog"]';
+export const POPUP = '[role="menu"], [role="dialog"], [role="alertdialog"]';
 
 type KeyPress = Pick<
   KeyboardEvent,

@@ -4,6 +4,7 @@ import {
 } from "../features/document-file";
 import { openSettings, type SettingsService } from "../features/settings";
 import {
+  chooseOpenPath,
   chooseSavePath,
   fileStore,
   isSameFile,
@@ -24,7 +25,12 @@ export async function createAppServices(
   systemLanguage: Language,
 ): Promise<AppServices> {
   return {
-    documentFile: createDocumentFile({ fileStore, chooseSavePath, isSameFile }),
+    documentFile: createDocumentFile({
+      fileStore,
+      chooseOpenPath,
+      chooseSavePath,
+      isSameFile,
+    }),
     settings: await openSettings(tauriSettingsStore, {
       language: systemLanguage,
     }),

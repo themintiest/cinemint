@@ -2,7 +2,7 @@
 
 Offline desktop app for writing screenplays, Vietnamese first. Tauri 2, React, TypeScript, Vite, pnpm. Each screenplay is one `.scrx` JSON file that the writer owns. GPL-3.0-or-later.
 
-**Current stage: milestone 1 (Foundation), with spike B in parallel. The writer can type, change lines between the nine elements, and save with Save and Save As; a saved file cannot be opened yet.** Update this line when the stage changes.
+**Current stage: milestone 1 (Foundation), with spike B in parallel. The writer can type, change lines between the nine elements, save with Save and Save As, open a saved file, and start a new screenplay.** Update this line when the stage changes.
 
 ## Sources of truth
 

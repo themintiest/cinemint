@@ -1,5 +1,6 @@
 /** Reads and writes text, and knows nothing about what it means. */
 export interface FileStore {
+  /** Rejects with a `ReadFailureReason` as the message of the error. */
   read(path: string): Promise<{ content: string; hash: string }>;
   write(
     path: string,
@@ -11,6 +12,9 @@ export interface FileStore {
 
 export type FailureReason =
   "noPermission" | "diskFull" | "locked" | "unavailable";
+
+/** `notText`: the file can be read, but does not hold text. */
+export type ReadFailureReason = Exclude<FailureReason, "diskFull"> | "notText";
 
 export type WriteResult =
   | { status: "saved"; hash: string }
@@ -25,6 +29,20 @@ export interface SavePathQuestion {
   fileType: string;
   extension: string;
 }
+
+export interface OpenPathQuestion {
+  /** What the dialog calls these files. */
+  fileType: string;
+  extension: string;
+}
+
+/**
+ * Asks the writer which file to open. Gives its path exactly as the system
+ * does, or `null` when the writer cancels.
+ */
+export type ChooseOpenPath = (
+  question: OpenPathQuestion,
+) => Promise<string | null>;
 
 export interface SavePlace {
   /** Exactly as the system gives it. */

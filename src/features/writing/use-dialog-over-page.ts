@@ -13,6 +13,8 @@ import { finishWord, leavePage } from "./leave-page";
 
 export interface DialogOverPage {
   isOpen: boolean;
+  /** Also true shortly before the dialog opens, while a word ends. */
+  isBusy: () => boolean;
   open: () => void;
   close: () => void;
   /** For the button that opens the dialog. */
@@ -76,6 +78,7 @@ export function useDialogOverPage(editor: Editor | null): DialogOverPage {
 
   return {
     isOpen,
+    isBusy: () => isBusy.current,
     open,
     close: () => {
       isBusy.current = false;

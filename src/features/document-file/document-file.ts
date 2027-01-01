@@ -4,21 +4,25 @@ import { newId } from "../../core/new-id";
 import { DEFAULT_PAGE_STYLE, type PageStyle } from "../../core/page-style";
 import {
   BLANK_TITLE_PAGE,
+  blankElements,
   SCHEMA_VERSION,
+  type ScreenplayDocument,
   type ScreenplayElement,
   type TitlePage,
 } from "../../core/screenplay";
 import { suggestedFileName } from "../../core/suggested-file-name";
 import type {
+  ChooseOpenPath,
   ChooseSavePath,
   FailureReason,
   FileStore,
   IsSameFile,
+  ReadFailureReason,
   SavePlace,
   WriteResult,
 } from "./ports";
 import { screenplayName } from "./screenplay-name";
-import { SCRX_EXTENSION, toScrx } from "./scrx";
+import { fromScrx, SCRX_EXTENSION, toScrx } from "./scrx";
 
 /** What the writer has typed, at one moment. */
 export interface DocumentContent {
@@ -33,6 +37,12 @@ export interface SaveProblem {
   reason: "changedOutside" | "missing" | FailureReason;
 }
 
+export interface OpenProblem {
+  /** The name of the screenplay that could not be opened. */
+  name: string;
+  reason: "newerVersion" | "damaged" | Exclude<ReadFailureReason, "notText">;
+}
+
 export interface DocumentFileState {
   /** The document ID in the file. */
   id: string;
@@ -45,12 +55,14 @@ export interface DocumentFileState {
     hash: string;
   } | null;
   /**
-   * What the last write put in the file. `null` after a write that failed,
-   * because the file can then hold anything, or be gone.
+   * What the file holds, from opening it or from the last write. `null` after a
+   * write that failed, because the file can then hold anything, or be gone.
    */
   saved: DocumentContent | null;
   /** Why the last save failed, until one succeeds or the writer closes it. */
   problem: SaveProblem | null;
+  /** Why the last file did not open, until one does or the writer closes it. */
+  openProblem: OpenProblem | null;
 }
 
 /** The translated names that the dialog of the system needs. */
@@ -62,18 +74,55 @@ export interface SaveNames {
 /** Called at the moment of writing, so that the file gets the latest text. */
 export type ReadDocumentContent = () => DocumentContent;
 
+/** The editor, as far as replacing its screenplay needs it. */
+export interface ScreenplayEditor {
+  read: ReadDocumentContent;
+  /** Waits until a word that is being composed is in the content. */
+  endWord(): Promise<void>;
+  /**
+   * Replaces everything in the editor, also the undo steps, or throws and
+   * changes nothing. Gives the new content as the editor holds it.
+   */
+  load(
+    elements: readonly ScreenplayElement[],
+    pageStyle: Readonly<PageStyle>,
+  ): DocumentContent;
+}
+
+export type UnsavedChangesAnswer = "save" | "dontSave" | "cancel";
+
+/** Asks what to do with the unsaved changes of this screenplay. */
+export type AskAboutUnsavedChanges = (
+  name: string,
+) => Promise<UnsavedChangesAnswer>;
+
 export interface DocumentFile {
   state: Pick<
     StoreApi<DocumentFileState>,
     "getInitialState" | "getState" | "subscribe"
   >;
-  save(readContent: ReadDocumentContent, names: SaveNames): Promise<void>;
-  saveAs(readContent: ReadDocumentContent, names: SaveNames): Promise<void>;
+  /** Says whether the content was written. */
+  save(readContent: ReadDocumentContent, names: SaveNames): Promise<boolean>;
+  saveAs(readContent: ReadDocumentContent, names: SaveNames): Promise<boolean>;
+  /** Starts a blank screenplay. Says whether it replaced the open one. */
+  startNew(
+    editor: ScreenplayEditor,
+    ask: AskAboutUnsavedChanges,
+    names: SaveNames,
+  ): Promise<boolean>;
+  /** Opens a file of the writer's choice. Says whether it did. */
+  open(
+    editor: ScreenplayEditor,
+    ask: AskAboutUnsavedChanges,
+    names: SaveNames,
+  ): Promise<boolean>;
   closeProblem(): void;
+  closeOpenProblem(): void;
 }
 
 interface DocumentFilePorts {
   fileStore: FileStore;
+  chooseOpenPath: ChooseOpenPath;
   chooseSavePath: ChooseSavePath;
   isSameFile: IsSameFile;
 }
@@ -92,20 +141,28 @@ interface WriteTarget {
 /** The open screenplay as a file. Every write to a file goes through here. */
 export function createDocumentFile({
   fileStore,
+  chooseOpenPath,
   chooseSavePath,
   isSameFile,
 }: DocumentFilePorts): DocumentFile {
+  const { id, titlePage, pageStyle } = blankScreenplay();
   const state = createStore<DocumentFileState>(() => ({
-    id: newId(),
-    titlePage: BLANK_TITLE_PAGE,
-    pageStyle: DEFAULT_PAGE_STYLE,
+    id,
+    titlePage,
+    pageStyle,
     file: null,
     saved: null,
     problem: null,
+    openProblem: null,
   }));
 
-  let lastWrite = Promise.resolve();
+  let lastWrite: Promise<unknown> = Promise.resolve();
+  /** Saves that have not ended, including those waiting for an answer. */
+  const runningSaves = new Set<Promise<boolean>>();
+  /** A dialog of the system is open. */
   let isChoosing = false;
+  /** The open screenplay is about to be replaced. */
+  let isLeaving = false;
   /**
    * What failed writes to the open file tried to write. On a network drive, a
    * write can succeed although its answer never arrives.
@@ -113,9 +170,18 @@ export function createDocumentFile({
   const attempts = new Set<string>();
 
   /** Runs one write at a time, in the order of the calls. */
-  function inTurn(write: () => Promise<void>): Promise<void> {
-    lastWrite = lastWrite.then(write);
-    return lastWrite;
+  function inTurn(write: () => Promise<boolean>): Promise<boolean> {
+    const result = lastWrite.then(write);
+    lastWrite = result;
+    return result;
+  }
+
+  /** Lets New and Open wait for this save. */
+  function track(save: Promise<boolean>): Promise<boolean> {
+    runningSaves.add(save);
+    const end = () => runningSaves.delete(save);
+    save.then(end, end);
+    return save;
   }
 
   /**
@@ -125,7 +191,7 @@ export function createDocumentFile({
   async function write(
     { path, id, expectedHash, confirmedHash, isOpenFile }: WriteTarget,
     readContent: ReadDocumentContent,
-  ): Promise<void> {
+  ): Promise<boolean> {
     const { titlePage, pageStyle } = state.getState();
     let result: WriteResult;
     try {
@@ -150,7 +216,7 @@ export function createDocumentFile({
         attempts.clear();
         const file = { path, name: screenplayName(path), hash: result.hash };
         state.setState({ id, file, saved: content, problem: null });
-        return;
+        return true;
       }
     } catch (error) {
       console.error(error);
@@ -159,6 +225,7 @@ export function createDocumentFile({
     report(path, problemReason(result));
     // Nobody knows now what the file holds. Another file is not our concern.
     if (isOpenFile) state.setState({ saved: null });
+    return false;
   }
 
   function report(path: string, reason: SaveProblem["reason"]) {
@@ -183,14 +250,14 @@ export function createDocumentFile({
 
     return inTurn(async () => {
       const { file, id } = state.getState();
-      if (!file) return;
+      if (!file) return false;
       const { path, hash: expectedHash } = file;
-      await write({ path, id, expectedHash, isOpenFile: true }, readContent);
+      return write({ path, id, expectedHash, isOpenFile: true }, readContent);
     });
   }
 
   async function saveAs(readContent: ReadDocumentContent, names: SaveNames) {
-    if (isChoosing) return;
+    if (isChoosing) return false;
     isChoosing = true;
     const { titlePage, file } = state.getState();
     const suggestedName =
@@ -207,11 +274,11 @@ export function createDocumentFile({
       state.setState({
         problem: { name: suggestedName, reason: "unavailable" },
       });
-      return;
+      return false;
     } finally {
       isChoosing = false;
     }
-    if (!chosen) return;
+    if (!chosen) return false;
 
     // The writer agreed to replace what was there in the dialog, and no more.
     const { path, hash: confirmedHash } = chosen;
@@ -223,9 +290,9 @@ export function createDocumentFile({
       } catch (error) {
         console.error(error);
         report(path, "unavailable");
-        return;
+        return false;
       }
-      await write(
+      return write(
         file && isOpenFile
           ? {
               path: file.path,
@@ -247,12 +314,196 @@ export function createDocumentFile({
     });
   }
 
+  /**
+   * Replaces the open screenplay, but never with unsaved changes that the
+   * writer did not give up. `prepare` gets everything that takes time, and
+   * gives nothing when the open screenplay has to stay. `replace` must do its
+   * work at once. Says whether it ran.
+   */
+  async function leave<T>(
+    editor: ScreenplayEditor,
+    ask: AskAboutUnsavedChanges,
+    names: SaveNames,
+    prepare: () => Promise<T | null>,
+    replace: (prepared: T) => void,
+  ): Promise<boolean> {
+    let givenUp: DocumentContent | null = null;
+    for (;;) {
+      const prepared = await prepare();
+      if (prepared === null) return false;
+      await editor.endWord();
+      if (runningSaves.size > 0) {
+        await Promise.allSettled(runningSaves);
+        continue;
+      }
+
+      // Nothing waits between this look at the content and its replacement, so
+      // the writer cannot type and no save can start in between.
+      const content = editor.read();
+      const { file } = state.getState();
+      if (
+        saveStatus(state.getState(), content) !== "unsaved" ||
+        givenUp?.equals(content)
+      ) {
+        replace(prepared);
+        return true;
+      }
+
+      const answer = await ask(file?.name ?? names.untitled);
+      if (answer === "cancel") return false;
+      if (answer === "dontSave") givenUp = content;
+      else if (!(await track(save(editor.read, names)))) return false;
+      // Time has passed: the file to open can be another one now, even the one
+      // that was just saved.
+    }
+  }
+
+  /** Runs one New or Open at a time. */
+  async function leaveOnce(run: () => Promise<boolean>): Promise<boolean> {
+    if (isLeaving || isChoosing) return false;
+    isLeaving = true;
+    try {
+      return await run();
+    } finally {
+      isLeaving = false;
+    }
+  }
+
+  /** Changes the editor and everything that is known about the file together. */
+  function replaceWith(
+    editor: ScreenplayEditor,
+    { id, titlePage, pageStyle, elements }: ScreenplayDocument,
+    file: DocumentFileState["file"],
+  ) {
+    // First, because it changes nothing when it fails.
+    const content = editor.load(elements, pageStyle);
+    attempts.clear();
+    state.setState({
+      id,
+      titlePage,
+      pageStyle,
+      file,
+      saved: file && content,
+      problem: null,
+      openProblem: null,
+    });
+  }
+
+  function startNew(
+    editor: ScreenplayEditor,
+    ask: AskAboutUnsavedChanges,
+    names: SaveNames,
+  ) {
+    return leaveOnce(() =>
+      leave(
+        editor,
+        ask,
+        names,
+        () => Promise.resolve(blankScreenplay()),
+        (blank) => replaceWith(editor, blank, null),
+      ),
+    );
+  }
+
+  function open(
+    editor: ScreenplayEditor,
+    ask: AskAboutUnsavedChanges,
+    names: SaveNames,
+  ) {
+    return leaveOnce(async () => {
+      state.setState({ openProblem: null });
+      let name = names.untitled;
+      try {
+        const path = await choosePathToOpen(editor, names);
+        if (path === null) return false;
+        name = screenplayName(path);
+        return await leave(
+          editor,
+          ask,
+          names,
+          () => readScreenplay(path),
+          ({ document, hash }) =>
+            replaceWith(editor, document, { path, name, hash }),
+        );
+      } catch (error) {
+        console.error(error);
+        reportOpening(name, "unavailable");
+        return false;
+      }
+    });
+  }
+
+  async function choosePathToOpen(editor: ScreenplayEditor, names: SaveNames) {
+    isChoosing = true;
+    try {
+      // The dialog takes the focus, which would cut a word short.
+      await editor.endWord();
+      return await chooseOpenPath({
+        fileType: names.fileType,
+        extension: SCRX_EXTENSION,
+      });
+    } finally {
+      isChoosing = false;
+    }
+  }
+
+  /** Gives nothing when the file is already open or cannot be opened. */
+  async function readScreenplay(path: string) {
+    const { file } = state.getState();
+    if (file && (await isSameFile(file.path, path))) return null;
+
+    const name = screenplayName(path);
+    let found: { content: string; hash: string };
+    try {
+      found = await fileStore.read(path);
+    } catch (error) {
+      reportOpening(name, readProblemReason(error));
+      return null;
+    }
+    const result = fromScrx(found.content);
+    if (result.status === "read") {
+      return { document: result.document, hash: found.hash };
+    }
+    reportOpening(name, result.status);
+    return null;
+  }
+
+  function reportOpening(name: string, reason: OpenProblem["reason"]) {
+    state.setState({ openProblem: { name, reason } });
+  }
+
   return {
     state,
-    save,
-    saveAs,
+    save: (readContent, names) => track(save(readContent, names)),
+    saveAs: (readContent, names) => track(saveAs(readContent, names)),
+    startNew,
+    open,
     closeProblem: () => state.setState({ problem: null }),
+    closeOpenProblem: () => state.setState({ openProblem: null }),
   };
+}
+
+function blankScreenplay(): ScreenplayDocument {
+  return {
+    id: newId(),
+    schemaVersion: SCHEMA_VERSION,
+    titlePage: BLANK_TITLE_PAGE,
+    pageStyle: DEFAULT_PAGE_STYLE,
+    elements: blankElements(),
+  };
+}
+
+function readProblemReason(error: unknown): OpenProblem["reason"] {
+  const reason = error instanceof Error ? error.message : "";
+  switch (reason) {
+    case "notText":
+      return "damaged";
+    case "noPermission":
+    case "locked":
+      return reason;
+    default:
+      return "unavailable";
+  }
 }
 
 function problemReason(

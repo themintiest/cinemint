@@ -7,7 +7,7 @@ use std::sync::{Mutex, PoisonError};
 use tauri::{Runtime, State, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 
-use crate::text_file::{self, FailureReason, Place, TextFile, WriteResult};
+use crate::text_file::{self, FailureReason, Place, ReadFailure, TextFile, WriteResult};
 
 /// The files that the writer chose in a dialog of the system since the app
 /// started. The window can read and write no others.
@@ -28,6 +28,31 @@ impl ChosenFiles {
             .unwrap_or_else(PoisonError::into_inner)
             .contains(path)
     }
+}
+
+/// Asks which file to open, and gives its path exactly as the system does.
+/// Gives nothing when the writer cancels.
+#[tauri::command(async)]
+pub fn choose_open_path<R: Runtime>(
+    window: WebviewWindow<R>,
+    chosen: State<'_, ChosenFiles>,
+    file_type: String,
+    extension: String,
+) -> Result<Option<String>, FailureReason> {
+    let Some(file) = window
+        .dialog()
+        .file()
+        .set_parent(&window)
+        .add_filter(file_type, &[&extension])
+        .blocking_pick_file()
+    else {
+        return Ok(None);
+    };
+    let path = file.into_path().map_err(|_| FailureReason::Unavailable)?;
+    // A lossy copy would be the path of another file.
+    let text = path.to_str().ok_or(FailureReason::Unavailable)?.to_owned();
+    chosen.add(path);
+    Ok(Some(text))
 }
 
 /// Asks where to save, and asks before choosing a file that exists. Also says
@@ -66,9 +91,9 @@ pub fn is_same_file(chosen: State<'_, ChosenFiles>, path: PathBuf, other: PathBu
 pub fn read_text_file(
     chosen: State<'_, ChosenFiles>,
     path: PathBuf,
-) -> Result<TextFile, FailureReason> {
+) -> Result<TextFile, ReadFailure> {
     if !chosen.contains(&path) {
-        return Err(FailureReason::NoPermission);
+        return Err(FailureReason::NoPermission.into());
     }
     text_file::read(&path)
 }

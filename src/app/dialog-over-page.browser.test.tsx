@@ -66,6 +66,7 @@ beforeEach(async () => {
       ...createMemoryFileStore(new Map()),
       write: () => Promise.resolve({ status: "failed", reason: "diskFull" }),
     },
+    chooseOpenPath: () => Promise.resolve(null),
     chooseSavePath: () => Promise.resolve({ path: "a.scrx", hash: null }),
     isSameFile: () => Promise.resolve(false),
   });
