@@ -218,7 +218,8 @@ export function checkPages(
 
   // ---- What the PDF shows ----
 
-  let widestAction = 0;
+  /** Everything that starts at the Action position has the width of an Action. */
+  let widestLine = 0;
   let lowestRow = 0;
   const numbers: { page: number; row: number; x: number; text: string }[] = [];
   const found = pdf.map((page, pageIndex): FoundRow[] => {
@@ -284,6 +285,8 @@ export function checkPages(
           });
         }
         const text = Array.from(cells, (letter) => letter ?? " ").join("");
+        if (near(first.x, 1.5 * inch))
+          widestLine = Math.max(widestLine, cells.length);
         const allBold = body.every(({ fontName }) => /Bold/.test(fontName));
         return [{ row, x: first.x, text: text.trimEnd(), allBold }];
       });
@@ -371,8 +374,6 @@ export function checkPages(
         );
       if (alwaysBold.test(line.type) && !row.allBold)
         report("element style", page, `"${line.text}" is not bold`);
-      if (line.type === "action")
-        widestAction = Math.max(widestAction, letters(row.text).length);
       next += 1;
       previous = index;
     }
@@ -431,7 +432,10 @@ export function checkPages(
 
   // ---- The page-break rules ----
 
-  /** The rules that a page end right before line `index` breaks. */
+  /**
+   * The rules that a page end right before line `index` breaks. An empty element counts
+   * as a line here, which the spec leaves open.
+   */
   function brokenRules(pageStart: number, index: number): Rule[] {
     const above = lines[index - 1];
     const below = lines[index];
@@ -580,9 +584,9 @@ export function checkPages(
           `${side} (page:line:number) ${wrong.slice(0, 4).join(", ")}`,
         );
     }
-    met.set("widest Action line", widestAction);
-    met.set("lowest line used", lowestRow);
   }
+  met.set("widest Action line", widestLine);
+  met.set("lowest line used", lowestRow);
   return { problems, pageCount: pdf.length, met };
 }
 

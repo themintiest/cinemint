@@ -415,14 +415,8 @@ test("characters per line and lines per page: one less than in the table", async
   const fewerLines = await rules(a4, capacity - 1);
   assert.ok(fewerLines.includes("lines per page"));
   const narrow = { ...a4, rightEdgeUnits: a4.rightEdgeUnits - characterUnits };
-  // The text check stops first, so the limit is checked on text that wraps the same.
-  assert.ok((await rules(narrow, capacity)).includes("line breaks and text"));
-  const short: Draft[] = [["action", "ế".repeat(56)]];
-  const report = await check(
-    short,
-    paginate(toBlocks(toElements(short), a4), capacity),
-  );
-  assert.ok(report.problems.some(({ rule }) => rule === "characters per line"));
+  const fewerCharacters = await rules(narrow, capacity);
+  assert.ok(fewerCharacters.includes("characters per line"));
 });
 fails("lines per page", "one line too many", [fill(80)], ({ endingAt }) =>
   endingAt(59),
@@ -556,6 +550,7 @@ const scenes: Draft[] = [
   fill(2),
   ["sceneHeading", ""],
   fill(2),
+  ["sceneHeading", ""],
 ];
 type MarginText = Page["marginTexts"][number];
 const wrongNumbers: [string, (text: MarginText) => MarginText[]][] = [
@@ -596,6 +591,14 @@ const numbered =
       number: number(index),
       showNumber: index >= from,
     }));
+fails(
+  "scene numbers",
+  "missing on an empty Scene Heading at the end",
+  scenes,
+  ({ pages }) =>
+    changeMargin(pages, (text) => (text.spans[0]?.text === "3" ? [] : [text])),
+);
+
 fails(
   "page numbers",
   "shown on page 1",

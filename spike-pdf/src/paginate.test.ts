@@ -69,6 +69,36 @@ test("a manual page break in a speech adds (MORE) and the repeated name", () => 
   ]);
 });
 
+test("a manual page break right after the name does the same", () => {
+  const { pages } = layOut(["character", "Lan"], ["dialogue", "a", "new page"]);
+  assert.deepEqual(pages, [
+    ["LAN", "(MORE)"],
+    ["LAN (CONT'D)", "a"],
+  ]);
+});
+
+test("a manual page break in a speech on a full page leaves a short page", () => {
+  const { pages } = layOut(
+    ["character", "Lan"],
+    ["dialogue", "a\n".repeat(56) + "a"],
+    ["dialogue", "b", "new page"],
+  );
+  assert.deepEqual(
+    pages.map(({ length }) => length),
+    [57, 4, 2],
+  );
+});
+
+test("an empty element may separate a Scene Heading from the end of the page", () => {
+  const { pages } = layOut(
+    fill(54),
+    ["sceneHeading", "b"],
+    ["action", ""],
+    fill(9),
+  );
+  assert.equal(pages[0]?.filter((text) => text === "B").length, 1);
+});
+
 test("speech without a name is cut without generated text", () => {
   for (const name of [[], [["character", " "]]] as Draft[][]) {
     const { pages } = layOut(...name, ["dialogue", "a\n".repeat(80) + "a"]);

@@ -18,13 +18,19 @@ export interface Block {
   lines: Line[];
   /** Generated text beside the lines, such as scene numbers. */
   marginTexts: PlacedText[];
-  /** What each row holds. The page-break rules depend on it. */
-  rowTypes: ElementType[];
+  /**
+   * What each row holds. The page-break rules depend on it: a block made by hand
+   * without it may be cut anywhere.
+   */
+  rowTypes?: ElementType[];
   /** Rows that start a page because the writer asked for it. */
-  manualBreakRows: number[];
+  manualBreakRows?: number[];
   /** Generated where a page break cuts a speech. Missing if the speech has no name. */
   continuation?: { more: PlacedText; repeatedName: PlacedText[] };
 }
+
+type ElementBlock = Block &
+  Required<Pick<Block, "rowTypes" | "manualBreakRows">>;
 
 const belongsToSpeech = (type: ElementType): boolean =>
   type === "dialogue" || type === "parenthetical";
@@ -35,12 +41,12 @@ export function toBlocks(
 ): Block[] {
   const blocks: Block[] = [];
   let sceneNumber = 0;
-  let speech: Block | undefined;
+  let speech: ElementBlock | undefined;
 
   for (const element of elements) {
     const continuesSpeech =
       speech !== undefined && belongsToSpeech(element.type);
-    const block: Block =
+    const block: ElementBlock =
       continuesSpeech && speech
         ? speech
         : {

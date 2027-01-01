@@ -96,6 +96,8 @@ function nextPage(
     if (height > linesPerPage) break;
     if (end === contentEnd) return { start, end, breaksRules: false };
     const isManual = startsPage(rows[end]);
+    // OPEN: a manual break in a speech also needs room for (MORE). If the page is
+    // full, an earlier break is used and the manual one ends the next page.
     const moreHeight = continuationAt(rows, end) ? 1 : 0;
     if (height + moreHeight <= linesPerPage) {
       if (isManual) return { start, end, breaksRules: false };
@@ -110,12 +112,15 @@ function nextPage(
 }
 
 const startsPage = (row: Row | undefined): boolean =>
-  row !== undefined && row.block.manualBreakRows.includes(row.row);
+  row?.block.manualBreakRows?.includes(row.row) ?? false;
 
 const nameRowCount = (block: Block): number =>
-  block.rowTypes.filter((type) => type === "character").length;
+  block.rowTypes?.filter((type) => type === "character").length ?? 0;
 
-/** The texts to generate if a page ends right before this row. */
+/**
+ * The texts to generate if a page ends right before this row.
+ * OPEN: also for a manual break right after the name, before the first word.
+ */
 function continuationAt(rows: Row[], index: number): Block["continuation"] {
   const row = rows[index];
   return row !== undefined && row.row > 0 && row.row >= nameRowCount(row.block)
@@ -155,10 +160,12 @@ function mayBreakBefore(
   const above = rows[index - 1];
   const below = rows[index];
   if (above === undefined || below === undefined) return true;
-  const typeAbove = above.block.rowTypes[above.row];
-  const typeBelow = below.block.rowTypes[below.row];
+  const typeAbove = above.block.rowTypes?.[above.row];
+  const typeBelow = below.block.rowTypes?.[below.row];
   if (typeAbove === undefined || typeBelow === undefined) return true;
 
+  // OPEN: an empty element counts as something between a heading and the page end,
+  // and between the top of a page and a Transition, although nobody can see it.
   if (above.block !== below.block) {
     const betweenHeadings =
       typeAbove === "sceneHeading" && typeBelow === "sceneHeading";
@@ -172,7 +179,7 @@ function mayBreakBefore(
   if (typeAbove !== "action" && typeAbove !== "dialogue") return false;
   const blockStart = index - below.row;
   const firstTextRow = blockStart + nameRowCount(below.block);
-  const nextManualBreak = below.block.manualBreakRows.find(
+  const nextManualBreak = below.block.manualBreakRows?.find(
     (row) => row > below.row,
   );
   const partEnd = Math.min(
