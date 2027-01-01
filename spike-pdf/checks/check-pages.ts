@@ -141,6 +141,8 @@ interface SourceLine {
   end: number;
   type: string;
   text: string;
+  /** The same as it is stored, with invisible characters and leading spaces. */
+  copied: string;
   /** The style of each letter that can be seen. */
   styles: string;
   isFirst: boolean;
@@ -305,6 +307,7 @@ export function checkPages(
         end: wrapped[lineIndex + 1]?.at ?? typed.length,
         type,
         text: asSeen(text),
+        copied: line,
         styles,
         isFirst,
         isManualBreak: isFirst && element.pageBreakBefore === true,
@@ -342,7 +345,7 @@ export function checkPages(
       spell({ type: "character", content: [{ text: shown }] }),
     );
     // Two lines and (MORE) have to fit under it.
-    return names.length + 3 > linesPerPage ? [] : names.map(({ text }) => asSeen(text));
+    return names.length + 3 > linesPerPage ? [] : names.map(({ text }) => text);
   };
   const cutsNamedSpeech = (index: number): boolean => namesAt(index).length > 0;
 
@@ -543,8 +546,8 @@ export function checkPages(
     const needsMoreHere =
       starts[page + 1] !== undefined && needsMore(start, end);
     // A Scene Heading without text still shows its number on both sides.
-    const withNumbers = ({ text, sceneNumber }: SourceLine): string =>
-      [sceneNumber, text, sceneNumber]
+    const withNumbers = ({ copied, sceneNumber }: SourceLine): string =>
+      [sceneNumber, copied, sceneNumber]
         .filter((part) => part !== undefined && part !== "")
         .join(" ");
     expected.push([
@@ -620,7 +623,7 @@ export function checkPages(
 
   function checkNames(page: number, start: PageStart, names: FoundRow[]): void {
     const shown = names.map(({ text }) => text).join(" / ");
-    const expected = start.names.join(" / ");
+    const expected = start.names.map(asSeen).join(" / ");
     if (expected === "" && shown !== "")
       report("repeated name", page, `"${shown}", but no speech is cut`);
     if (expected === "") return;

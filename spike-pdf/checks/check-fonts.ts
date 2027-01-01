@@ -114,7 +114,8 @@ export async function checkFonts(
         const drawn = outline(font, glyph.fontChar);
         if (
           [...glyph.unicode].length !== 1 ||
-          drawn === "" ||
+          // Nothing may be drawn only where the font has a letter without an outline.
+          !source.hasGlyphForCodePoint(glyph.unicode.codePointAt(0) ?? 0) ||
           drawn !== outline(source, glyph.unicode)
         )
           problems.add(

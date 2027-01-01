@@ -171,6 +171,38 @@ for (const fontFiles of [courierNew, cinemintMono])
       assert.equal(compareText(expected, pages, found).problems.length, 1);
     });
 
+// Courier New has one glyph for both. Typst then marks the non-breaking space with
+// ActualText, so the PDF is right, but PDFium copies a normal space.
+test("PDFium can lose a non-breaking space in Courier New", async () => {
+  const a4 = pageGeometry("A4", 12, 0.6);
+  for (const [text, inCourierNew] of [
+    ["Mưa rơi. Bà\u00a0Hường.", "Mưa rơi. Bà Hường."],
+    // Nothing is lost where it is the first of the two in the PDF.
+    ["Bà\u00a0Hường. Mưa rơi.", "Bà\u00a0Hường. Mưa rơi."],
+  ] as const)
+    for (const fontFiles of [courierNew, cinemintMono]) {
+      const element: ScreenplayElement = {
+        id: "0",
+        type: "action",
+        content: [{ text }],
+      };
+      const { pdf } = exportPdf([element], fontFiles, "A4", 12, name);
+      const copied = await readWithPdfium(pdf);
+      const isCourierNew = fontFiles === courierNew;
+      assert.deepEqual(copied, [isCourierNew ? inCourierNew : text]);
+      const { expected, found } = checkPages(
+        [element],
+        await readPdf(pdf),
+        toLayout(paginate(toBlocks([element], a4), a4.linesPerPage)),
+        "A4",
+        12,
+        fontFiles.family,
+      );
+      const { problems } = compareText(expected, copied, found);
+      assert.equal(problems.length, copied[0] === text ? 0 : 1);
+    }
+});
+
 test("only a line that repeats the one above may be missing", () => {
   const row = (line: number, text: string) => ({ row: line, x: 108, text });
   const lines = [row(0, "Gió."), row(1, "Gió."), row(2, "Mưa.")];

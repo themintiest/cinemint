@@ -46,7 +46,7 @@ export function toDrawing(
     widthPt: toPoints(page.widthUnits),
     heightPt: toPoints(page.heightUnits),
     pages: pages.map(({ number, showNumber, lines, marginTexts }) => {
-      // In reading order, because copied text keeps the order of drawing.
+      // From top to bottom, because copied text keeps the order of drawing.
       const texts = [...lines, ...marginTexts]
         .sort((a, b) => a.row - b.row || a.xUnits - b.xUnits)
         .map((text) => draw(text, page.topMarginUnits));
