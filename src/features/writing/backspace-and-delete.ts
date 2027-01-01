@@ -123,3 +123,39 @@ export function stopHeldBackspace(): Plugin {
     },
   });
 }
+
+/** As long as ProseMirror ignores an Enter that ended a composition. */
+const KEY_OF_COMPOSITION_MS = 200;
+
+/**
+ * Ignores the Backspace or Delete that ended a composition. WebKit can report
+ * the key after the end, when the line is already empty. Without this, deleting
+ * the last letter would also change or join the line.
+ */
+export function ignoreKeyOfComposition(): Plugin {
+  let endedAt = -Infinity;
+  const wouldChangeLines = keydownHandler(
+    Object.fromEntries(
+      Object.entries(baseKeys)
+        .filter(([, run]) => run === pressBackspace || run === pressDelete)
+        .map(([key, run]) => [
+          key,
+          (state, _dispatch, view) =>
+            state.selection.empty && run(state, undefined, view),
+        ]),
+    ),
+  );
+  return new Plugin({
+    props: {
+      handleDOMEvents: {
+        compositionend() {
+          endedAt = Date.now();
+          return false;
+        },
+      },
+      handleKeyDown: (view, event) =>
+        Date.now() - endedAt < KEY_OF_COMPOSITION_MS &&
+        wouldChangeLines(view, event),
+    },
+  });
+}

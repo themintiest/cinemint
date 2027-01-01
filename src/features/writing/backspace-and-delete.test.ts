@@ -1,7 +1,7 @@
 import { Editor } from "@tiptap/core";
 import { EditorState, TextSelection, type Transaction } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
-import { describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { ELEMENT_TYPES, type ElementType } from "../../core/element-types";
 import type { ScreenplayElement } from "../../core/screenplay";
@@ -300,6 +300,51 @@ test("neither key is handled while an input method is composing", () => {
       }
     }
   }
+});
+
+describe("the key that ended a composition", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const endComposition = (page: Page) => {
+    for (const plugin of page.state.plugins) {
+      plugin.props.handleDOMEvents?.compositionend?.call(
+        plugin,
+        page.view,
+        {} as CompositionEvent,
+      );
+    }
+  };
+
+  test.each([
+    ["an empty Dialogue", "Backspace", element("2", "dialogue"), 0],
+    ["another empty line", "Backspace", element("2", "shot"), 0],
+    ["the end of a line", "Delete", element("2", "shot", "a"), 1],
+  ])("does not change %s", (_name, key, line, offset) => {
+    vi.useFakeTimers();
+    const scene = [
+      element("1", "character", "lan"),
+      line,
+      element("3", "shot"),
+    ];
+    const page = new Page(scene, [1, offset]);
+    endComposition(page);
+    vi.advanceTimersByTime(10);
+    expect(page.press(key)).toBe(true);
+    expect(page.elements).toEqual(scene);
+    // The next press is the writer's own.
+    vi.advanceTimersByTime(300);
+    expect(page.press(key)).toBe(true);
+    expect(page.elements).not.toEqual(scene);
+  });
+
+  test("still deletes letters", () => {
+    vi.useFakeTimers();
+    const page = new Page([element("1", "dialogue", "ab")], [0, 2]);
+    endComposition(page);
+    expect(page.press("Backspace")).toBe(false);
+  });
 });
 
 describe("a selection over several lines", () => {

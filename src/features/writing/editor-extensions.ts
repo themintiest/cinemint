@@ -9,7 +9,11 @@ import {
 
 import { type ElementType, isElementType } from "../../core/element-types";
 import type { Mark as MarkName } from "../../core/screenplay";
-import { baseKeys, stopHeldBackspace } from "./backspace-and-delete";
+import {
+  baseKeys,
+  ignoreKeyOfComposition,
+  stopHeldBackspace,
+} from "./backspace-and-delete";
 import { ELEMENT_NODE } from "./elements-in-document";
 import { pressEnter, pressShiftEnter, pressTab } from "./enter-and-tab";
 import { pastePlainText } from "./paste-plain-text";
@@ -81,6 +85,7 @@ const Editing = Extension.create({
   addProseMirrorPlugins: () => [
     uniqueElementIds(),
     pastePlainText(),
+    ignoreKeyOfComposition(),
     stopHeldBackspace(),
     new Plugin({
       props: {

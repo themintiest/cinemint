@@ -1,7 +1,7 @@
 import { Editor } from "@tiptap/core";
 import { EditorState, TextSelection, type Transaction } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
-import { describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { ELEMENT_TYPES, type ElementType } from "../../core/element-types";
 import type { ScreenplayElement } from "../../core/screenplay";
@@ -224,59 +224,95 @@ test("a link without other text is pasted as its address", () => {
 describe("a paste while an input method is composing", () => {
   const scene = [element("1", "dialogue", "tieng"), element("2", "action")];
 
-  /** Pastes during a word that then ends with the cursor in a place. */
-  const pasteInWord = (cursor: Place, { nextWord = false } = {}) => {
+  beforeEach(() => {
     vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** An editor in the middle of a word, with its own paste plugin. */
+  function composeWord() {
     const plugin = pastePlainText();
-    const handlers = plugin.props.handleDOMEvents;
     const view = {
       state: open(scene, [0, 5]),
       composing: true,
       isDestroyed: false,
-      dispatch(tr: Transaction) {
-        this.state = this.state.apply(tr);
+      dispatch: (tr: Transaction) => {
+        view.state = view.state.apply(tr);
       },
     };
-    view.dispatch = view.dispatch.bind(view);
-    const editor = view as unknown as EditorView;
-    const event = {
-      preventDefault: () => undefined,
-      clipboardData: { getData: () => " x" },
-    } as unknown as ClipboardEvent;
-    const endWord = () => {
-      view.composing = false;
-      handlers?.compositionend?.call(plugin, editor, {} as CompositionEvent);
+    return {
+      view,
+      paste: (text: string) => {
+        const event = {
+          preventDefault: () => undefined,
+          clipboardData: {
+            getData: (format: string) => (format === "text/plain" ? text : ""),
+          },
+        } as unknown as ClipboardEvent;
+        const { handleDOMEvents } = plugin.props;
+        handleDOMEvents?.paste?.call(
+          plugin,
+          view as unknown as EditorView,
+          event,
+        );
+      },
     };
-    handlers?.paste?.call(plugin, editor, event);
-    vi.runAllTimers();
-    expect(read(view.state)).toEqual(scene);
+  }
 
-    view.state = open(scene, cursor);
-    endWord();
-    expect(read(view.state)).toEqual(scene);
-    if (nextWord) {
-      view.composing = true;
-      vi.runAllTimers();
-      expect(read(view.state)).toEqual(scene);
-      endWord();
-    }
-    vi.runAllTimers();
-    const pasted = read(view.state);
-    endWord();
-    vi.runAllTimers();
-    expect(read(view.state)).toEqual(pasted);
-    vi.useRealTimers();
-    return pasted;
-  };
-
+  // No event tells the plugin: the editor can also end a composition by itself.
   test("waits for the end of the word, and goes in once", () => {
+    const { view, paste } = composeWord();
+    paste(" x");
+    vi.advanceTimersByTime(5000);
+    expect(read(view.state)).toEqual(scene);
+    view.composing = false;
+    vi.advanceTimersByTime(1000);
     const pasted = [element("1", "dialogue", "tieng x"), scene[1]];
-    expect(pasteInWord([0, 5])).toEqual(pasted);
-    expect(pasteInWord([0, 5], { nextWord: true })).toEqual(pasted);
+    expect(read(view.state)).toEqual(pasted);
+
+    view.composing = true;
+    vi.advanceTimersByTime(1000);
+    view.composing = false;
+    vi.advanceTimersByTime(1000);
+    expect(read(view.state)).toEqual(pasted);
+  });
+
+  test("gives the editor time to read the last letters", () => {
+    const { view, paste } = composeWord();
+    paste(" x");
+    vi.advanceTimersByTime(49);
+    view.composing = false;
+    vi.advanceTimersByTime(21);
+    expect(read(view.state)).toEqual(scene);
+  });
+
+  test("several pastes go in one after another, each as its own step", () => {
+    const { view, paste } = composeWord();
+    paste(" a\nb");
+    paste("c");
+    // An image, for example.
+    paste("");
+    view.composing = false;
+    // The composition has ended, but the first two are still waiting.
+    paste("d");
+    vi.runAllTimers();
+    expect(read(view.state)).toEqual([
+      element("1", "dialogue", "tieng a"),
+      element(NEW_ID, "dialogue", "bcd"),
+      scene[1],
+    ]);
+    expect(stepsToUndo(view.state)).toBe(3);
   });
 
   test("does not follow the cursor to another line", () => {
-    expect(pasteInWord([1, 0])).toEqual(scene);
+    const { view, paste } = composeWord();
+    paste(" x");
+    view.state = open(scene, [1, 0]);
+    view.composing = false;
+    vi.runAllTimers();
+    expect(read(view.state)).toEqual(scene);
   });
 });
 

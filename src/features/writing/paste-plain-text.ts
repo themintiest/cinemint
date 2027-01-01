@@ -78,17 +78,28 @@ function plainText(data: DataTransfer | null): string {
 export function pastePlainText(): Plugin {
   // A change during a composition could lose its letters, so a paste waits for
   // the end of the word, in the line where the writer asked for it.
-  let waiting: { text: string; elementId: unknown } | undefined;
+  let waiting: { texts: string[]; elementId: unknown } | undefined;
 
-  const pasteWaiting = (view: EditorView) => {
-    // Another word can have started in the meantime. Its end comes here again.
-    if (view.isDestroyed || view.composing || !waiting) return;
-    const { text, elementId } = waiting;
-    waiting = undefined;
+  const isWaitingLine = (view: EditorView) => {
     const { empty, $head } = view.state.selection;
-    if (empty && $head.parent.attrs.id === elementId) {
-      insertPlainText(text)(view.state, view.dispatch, view);
-    }
+    return empty && $head.parent.attrs.id === waiting?.elementId;
+  };
+
+  // Asks again and again, because a composition can end without an event. Then
+  // it waits once more, until the editor has read the last letters.
+  const pasteAfterWord = (view: EditorView, wasComposing = true) => {
+    setTimeout(() => {
+      if (view.isDestroyed || !waiting) return;
+      if (view.composing || wasComposing) {
+        pasteAfterWord(view, view.composing);
+        return;
+      }
+      const texts = isWaitingLine(view) ? waiting.texts : [];
+      waiting = undefined;
+      for (const text of texts) {
+        insertPlainText(text)(view.state, view.dispatch, view);
+      }
+    }, AFTER_COMPOSING_MS);
   };
 
   return new Plugin({
@@ -97,22 +108,16 @@ export function pastePlainText(): Plugin {
         paste(view, event) {
           event.preventDefault();
           const text = plainText(event.clipboardData);
-          if (view.composing) {
-            const elementId: unknown =
-              view.state.selection.$head.parent.attrs.id;
-            waiting = { text, elementId };
+          if (waiting) {
+            waiting.texts.push(text);
+          } else if (view.composing) {
+            const { $head } = view.state.selection;
+            waiting = { texts: [text], elementId: $head.parent.attrs.id };
+            pasteAfterWord(view);
           } else {
             insertPlainText(text)(view.state, view.dispatch, view);
           }
           return true;
-        },
-        compositionend(view) {
-          if (waiting) {
-            setTimeout(() => {
-              pasteWaiting(view);
-            }, AFTER_COMPOSING_MS);
-          }
-          return false;
         },
         dragover(_view, event) {
           event.preventDefault();
