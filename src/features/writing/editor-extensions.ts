@@ -9,6 +9,7 @@ import {
 
 import { type ElementType, isElementType } from "../../core/element-types";
 import type { Mark as MarkName } from "../../core/screenplay";
+import { KEYBOARD_PLATFORM } from "../../shared/keyboard";
 import {
   baseKeys,
   ignoreKeyOfComposition,
@@ -21,7 +22,6 @@ import { changeOverLines, typeOverLines } from "./type-over-lines";
 import { typeShortcutKeys } from "./type-shortcuts";
 import { undoRedo } from "./undo-redo";
 import { uniqueElementIds } from "./unique-element-ids";
-import { KEYBOARD_PLATFORM } from "./window-keys";
 
 const Document = Node.create({
   name: "doc",

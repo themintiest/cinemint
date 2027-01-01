@@ -1,0 +1,48 @@
+/** Reads and writes text, and knows nothing about what it means. */
+export interface FileStore {
+  read(path: string): Promise<{ content: string; hash: string }>;
+  write(
+    path: string,
+    content: string,
+    /** `null`: the file must not exist yet. */
+    expectedHash: string | null,
+  ): Promise<WriteResult>;
+}
+
+export type FailureReason =
+  "noPermission" | "diskFull" | "locked" | "unavailable";
+
+export type WriteResult =
+  | { status: "saved"; hash: string }
+  /** `null`: no file at this path. */
+  | { status: "conflict"; actualHash: string | null }
+  | { status: "failed"; reason: FailureReason };
+
+export interface SavePathQuestion {
+  /** With its extension. */
+  suggestedName: string;
+  /** What the dialog calls these files. */
+  fileType: string;
+  extension: string;
+}
+
+export interface SavePlace {
+  /** Exactly as the system gives it. */
+  path: string;
+  /** The file that the writer agreed to replace. `null` when there was none. */
+  hash: string | null;
+}
+
+/**
+ * Asks the writer where to save, and to confirm a file that exists. Gives
+ * `null` when the writer cancels.
+ */
+export type ChooseSavePath = (
+  question: SavePathQuestion,
+) => Promise<SavePlace | null>;
+
+/**
+ * Whether two paths are the same file, however they are written, such as in
+ * another letter case. Also answers for a file that is gone.
+ */
+export type IsSameFile = (path: string, other: string) => Promise<boolean>;

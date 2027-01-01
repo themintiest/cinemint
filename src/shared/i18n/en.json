@@ -21,6 +21,12 @@
     "special": "Special",
     "shot": "Shot"
   },
+  "file": {
+    "menu": "File",
+    "save": "Save",
+    "saveAs": "Save as…",
+    "type": "Cinemint screenplay"
+  },
   "history": {
     "undo": "Undo",
     "redo": "Redo"
@@ -29,13 +35,29 @@
     "message": "This computer does not have {{missing}}, so the screenplay is shown in {{shown}}. The font saved in the file is still {{missing}}.",
     "close": "Close"
   },
+  "saveProblem": {
+    "changedOutside": "Another program changed “{{name}}”, so Cinemint did not overwrite it. Save your screenplay as another file to keep both.",
+    "missing": "“{{name}}” is no longer where it was, so Cinemint did not save it. Save your screenplay as another file.",
+    "noPermission": "“{{name}}” was not saved, because Cinemint may not write there. The file or its folder may be read-only. Save your screenplay in another place.",
+    "diskFull": "“{{name}}” was not saved, because there is not enough space on the disk. Free some space, or save your screenplay on another disk.",
+    "locked": "“{{name}}” was not saved, because another program is using it. Close that program and save again, or save your screenplay as another file.",
+    "unavailable": "“{{name}}” was not saved, because Cinemint could not write there. Save your screenplay in another place.",
+    "close": "Close"
+  },
+  "saveStatus": {
+    "saved": "Saved",
+    "unsaved": "Unsaved changes"
+  },
   "screenplay": {
     "untitled": "Untitled screenplay",
     "text": "Screenplay content"
   },
   "shortcut": {
     "windows": "Ctrl+{{key}}",
-    "macos": "⌘{{key}}"
+    "macos": "⌘{{key}}",
+    "windowsShift": "Ctrl+Shift+{{key}}",
+    "macosShift": "⇧⌘{{key}}",
+    "single": "{{key}}"
   },
   "typeMenu": {
     "label": "Line type: {{type}}",

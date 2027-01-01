@@ -3,5 +3,11 @@
   "identifier": "main",
   "description": "What the main window may ask Tauri to do.",
   "windows": ["main"],
-  "permissions": ["core:window:allow-set-title"]
+  "permissions": [
+    "core:window:allow-set-title",
+    "allow-choose-save-path",
+    "allow-is-same-file",
+    "allow-read-text-file",
+    "allow-write-text-file"
+  ]
 }
