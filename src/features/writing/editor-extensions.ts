@@ -1,5 +1,4 @@
 import { Extension, type Extensions, Mark, Node } from "@tiptap/core";
-import { baseKeymap } from "@tiptap/pm/commands";
 import { keymap } from "@tiptap/pm/keymap";
 import {
   type Command,
@@ -10,10 +9,11 @@ import {
 
 import { type ElementType, isElementType } from "../../core/element-types";
 import type { Mark as MarkName } from "../../core/screenplay";
+import { baseKeys, stopHeldBackspace } from "./backspace-and-delete";
 import { ELEMENT_NODE } from "./elements-in-document";
 import { pressEnter, pressShiftEnter, pressTab } from "./enter-and-tab";
-import { inlinePastedStyles } from "./inline-pasted-styles";
-import { ownStep } from "./own-step";
+import { pastePlainText } from "./paste-plain-text";
+import { typeOverLines } from "./type-over-lines";
 import { undoRedo } from "./undo-redo";
 import { uniqueElementIds } from "./unique-element-ids";
 
@@ -74,15 +74,17 @@ export const selectAllText: Command = ({ doc, tr }, dispatch) => {
   return true;
 };
 
-/** The keys of ProseMirror, such as Backspace with text selected. */
-const baseKeys = Object.fromEntries(
-  Object.entries(baseKeymap).map(([key, command]) => [key, ownStep(command)]),
-);
-
 const Editing = Extension.create({
   name: "editing",
   addProseMirrorPlugins: () => [
     uniqueElementIds(),
+    pastePlainText(),
+    new Plugin({
+      props: {
+        handleKeyDown: stopHeldBackspace,
+        handleTextInput: typeOverLines,
+      },
+    }),
     keymap({
       ...baseKeys,
       Enter: pressEnter,
@@ -92,7 +94,6 @@ const Editing = Extension.create({
     }),
     new Plugin({
       props: {
-        transformPastedHTML: inlinePastedStyles,
         handleDOMEvents: {
           // The webview has its own formatting, such as Ctrl+U.
           beforeinput(_view, event) {

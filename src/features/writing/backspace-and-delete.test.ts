@@ -1,0 +1,343 @@
+import { Editor } from "@tiptap/core";
+import { EditorState, TextSelection, type Transaction } from "@tiptap/pm/state";
+import type { EditorView } from "@tiptap/pm/view";
+import { describe, expect, test } from "vitest";
+
+import { ELEMENT_TYPES, type ElementType } from "../../core/element-types";
+import type { ScreenplayElement } from "../../core/screenplay";
+import { baseKeys, pressBackspace, pressDelete } from "./backspace-and-delete";
+import { fromEditorDocument, toEditorContent } from "./conversion";
+import { editorExtensions } from "./editor-extensions";
+import { elementNodes } from "./elements-in-document";
+import { separateSelection } from "./own-step";
+import { stepsToUndo, undo } from "./undo-redo";
+
+const { schema, extensionManager } = new Editor({
+  element: null,
+  content: toEditorContent([{ id: "1", type: "action", content: [] }]),
+  extensions: editorExtensions,
+  enableCoreExtensions: false,
+  injectCSS: false,
+});
+
+type Place = [element: number, offset: number];
+
+function element(
+  id: string,
+  type: ElementType,
+  text = "",
+  rest: Partial<ScreenplayElement> = {},
+): ScreenplayElement {
+  return { id, type, content: text ? [{ text }] : [], ...rest };
+}
+
+/** The editor without a window. */
+class Page {
+  state: EditorState;
+  composing = false;
+
+  constructor(elements: ScreenplayElement[], from: Place, to = from) {
+    const doc = schema.nodeFromJSON(toEditorContent(elements));
+    const [anchor, head] = [from, to].map(([index, offset]) => {
+      const found = elementNodes(doc)[index];
+      if (!found) throw new Error(`no element ${index}`);
+      return found.position + 1 + offset;
+    }) as [number, number];
+    this.state = EditorState.create({
+      doc,
+      selection: TextSelection.create(doc, anchor, head),
+      plugins: extensionManager.plugins,
+    });
+  }
+
+  dispatch = (tr: Transaction) => {
+    const composition = { id: undefined, isStarting: false };
+    this.state = this.state.apply(
+      separateSelection(this.state, tr, composition),
+    );
+  };
+
+  get view() {
+    const { state, composing, dispatch } = this;
+    return { state, composing, dispatch } as unknown as EditorView;
+  }
+
+  /** Presses a key. Returns whether the editor handled it. */
+  press(key: string, { repeat = false } = {}) {
+    const event = { key, repeat } as KeyboardEvent;
+    return this.state.plugins.some((plugin) =>
+      plugin.props.handleKeyDown?.call(plugin, this.view, event),
+    );
+  }
+
+  /** Backspace, which the webview itself handles inside a text. */
+  backspace(options?: { repeat: boolean }) {
+    if (this.press("Backspace", options)) return;
+    const { from } = this.state.selection;
+    this.dispatch(this.state.tr.delete(from - 1, from));
+  }
+
+  type(text: string) {
+    this.dispatch(this.state.tr.insertText(text));
+  }
+
+  get elements() {
+    return fromEditorDocument(this.state.doc);
+  }
+
+  get cursor() {
+    const { empty, $head } = this.state.selection;
+    return [empty, $head.parent.attrs.id as string, $head.parentOffset];
+  }
+}
+
+describe.each(ELEMENT_TYPES)("joining %s", (type) => {
+  // Each pair of keys does the same from the two sides of the line break.
+  const join = (above: ScreenplayElement, below: ScreenplayElement) => {
+    const length = above.content[0]?.text.length ?? 0;
+    const pages = [
+      new Page([above, below], [1, 0]),
+      new Page([above, below], [0, length]),
+    ] as const;
+    expect(pages[0].press("Backspace")).toBe(true);
+    expect(pages[1].press("Delete")).toBe(true);
+    expect(pages[0].elements).toEqual(pages[1].elements);
+    for (const page of pages) {
+      expect(page.cursor).toEqual([true, page.elements[0]?.id, length]);
+      expect(stepsToUndo(page.state)).toBe(1);
+      undo(page.state, page.dispatch);
+      expect(page.elements).toEqual([above, below]);
+    }
+    const joined = new Page([above, below], [0, length]);
+    joined.press("Delete");
+    return joined.elements;
+  };
+
+  test("with a line that has text keeps the earlier ID and type", () => {
+    expect(
+      join(element("1", type, "Mưa. "), element("2", "shot", "Gió.")),
+    ).toEqual([element("1", type, "Mưa. Gió.")]);
+  });
+
+  test("with an empty line keeps the ID and type of the text", () => {
+    const line = element("1", type, "Tiếng sấm".normalize("NFD"));
+    expect(join(line, element("2", "shot"))).toEqual([line]);
+    expect(join(element("2", "shot"), line)).toEqual([line]);
+  });
+});
+
+test("removing an empty line above a Scene Heading keeps the scene", () => {
+  const heading = element("2", "sceneHeading", "nội. bếp - đêm");
+  const scene = [element("1", "action"), heading];
+  const fromBelow = new Page(scene, [1, 0]);
+  fromBelow.press("Backspace");
+  expect(fromBelow.elements).toEqual([heading]);
+  const fromAbove = new Page(scene, [0, 0]);
+  fromAbove.press("Delete");
+  expect(fromAbove.elements).toEqual([heading]);
+});
+
+test("the values and formatting of both lines follow the survivor", () => {
+  const page = new Page(
+    [
+      element("1", "shot", "", { pageBreakBefore: true }),
+      {
+        id: "2",
+        type: "action",
+        content: [{ text: "a", marks: ["bold"] }, { text: "b" }],
+        centered: true,
+      },
+    ],
+    [1, 0],
+  );
+  page.press("Backspace");
+  expect(page.elements).toEqual([
+    {
+      id: "2",
+      type: "action",
+      content: [{ text: "a", marks: ["bold"] }, { text: "b" }],
+      centered: true,
+      pageBreakBefore: true,
+    },
+  ]);
+});
+
+test("at the edges of the screenplay and inside a text nothing is joined", () => {
+  const lines = [element("1", "action", "ab"), element("2", "shot", "cd")];
+  for (const [key, place, handled] of [
+    ["Backspace", [0, 0], true],
+    ["Delete", [1, 2], true],
+    ["Backspace", [1, 1], false],
+    ["Delete", [0, 1], false],
+  ] as const) {
+    const page = new Page(lines, [...place]);
+    expect(page.press(key)).toBe(handled);
+    expect(page.elements).toEqual(lines);
+    expect(stepsToUndo(page.state)).toBe(0);
+  }
+});
+
+test("Backspace and Delete with other keys do the same", () => {
+  expect(baseKeys["Mod-Backspace"]).toBe(pressBackspace);
+  expect(baseKeys["Shift-Backspace"]).toBe(pressBackspace);
+  expect(baseKeys["Mod-Delete"]).toBe(pressDelete);
+});
+
+describe("an empty Dialogue line", () => {
+  const scene = [element("1", "character", "lan"), element("2", "dialogue")];
+
+  test("becomes an Action, and one undo reverses it", () => {
+    const page = new Page(scene, [1, 0]);
+    page.backspace();
+    expect(page.elements).toEqual([scene[0], element("2", "action")]);
+    expect(stepsToUndo(page.state)).toBe(1);
+    undo(page.state, page.dispatch);
+    expect(page.elements).toEqual(scene);
+  });
+
+  test("does so also as the first line, and only then joins", () => {
+    const first = new Page([element("1", "dialogue")], [0, 0]);
+    first.backspace();
+    expect(first.elements).toEqual([element("1", "action")]);
+
+    const page = new Page(scene, [1, 0]);
+    page.backspace();
+    page.backspace();
+    expect(page.elements).toEqual([scene[0]]);
+  });
+
+  test.each(["a", "ế", "\u202f"])(
+    "is not converted by the Backspace that deletes %j",
+    (letter) => {
+      const page = new Page([element("1", "dialogue", letter)], [0, 1]);
+      page.backspace();
+      expect(page.elements).toEqual([element("1", "dialogue")]);
+      // The key is still down.
+      page.backspace({ repeat: true });
+      expect(page.elements).toEqual([element("1", "dialogue")]);
+      page.backspace();
+      expect(page.elements).toEqual([element("1", "action")]);
+    },
+  );
+
+  test("other empty lines do not change their type", () => {
+    for (const type of ELEMENT_TYPES) {
+      if (type === "dialogue") continue;
+      const page = new Page([element("1", type)], [0, 0]);
+      page.backspace();
+      expect(page.elements).toEqual([element("1", type)]);
+    }
+  });
+});
+
+test.each([
+  ["a", "a", "á"],
+  ["oo", "o", "ô"],
+  ["tieng", "ieng", "iếng"],
+  ["Đi đau", "au", "âu"],
+])(
+  "an input method that sends Backspace corrects %j on a Dialogue line",
+  (typed, removed, added) => {
+    const page = new Page([element("1", "dialogue")], [0, 0]);
+    page.type(typed);
+    page.type("\u202f");
+    for (let count = 0; count < removed.length + 1; count += 1) {
+      page.backspace();
+    }
+    page.type(added);
+    const text = typed.slice(0, typed.length - removed.length) + added;
+    expect(page.elements).toEqual([element("1", "dialogue", text)]);
+  },
+);
+
+test("neither key is handled while an input method is composing", () => {
+  const scene = [element("1", "dialogue"), element("2", "dialogue")];
+  for (const key of ["Backspace", "Delete"]) {
+    for (const repeat of [false, true]) {
+      for (const to of [0, 1]) {
+        const page = new Page(scene, [0, 0], [to, 0]);
+        page.composing = true;
+        expect(page.press(key, { repeat })).toBe(false);
+        expect(page.elements).toEqual(scene);
+      }
+    }
+  }
+});
+
+describe("a selection over several lines", () => {
+  const values = { pageBreakBefore: true };
+  const scene = [
+    element("1", "action", "một", values),
+    element("2", "dialogue", "hai"),
+    element("3", "sceneHeading", "bốn"),
+  ];
+  const ways: [name: string, act: (page: Page) => void, typed: string][] = [
+    ["Backspace", (page) => page.press("Backspace"), ""],
+    ["Delete", (page) => page.press("Delete"), ""],
+    [
+      "cut or the webview",
+      (page) => page.dispatch(page.state.tr.deleteSelection()),
+      "",
+    ],
+    [
+      "typing",
+      (page) => {
+        const { from, to } = page.state.selection;
+        page.state.plugins.some((plugin) =>
+          plugin.props.handleTextInput?.call(
+            plugin,
+            page.view,
+            from,
+            to,
+            "x",
+            () => page.state.tr,
+          ),
+        );
+      },
+      "x",
+    ],
+  ];
+
+  describe.each(ways)("deleted by %s", (_name, act, typed) => {
+    test.each<[name: string, from: Place, to: Place, left: ScreenplayElement]>([
+      [
+        "text on both sides",
+        [0, 1],
+        [2, 1],
+        element("1", "action", `m${typed}ốn`, values),
+      ],
+      [
+        "text only in the last",
+        [0, 0],
+        [2, 1],
+        element("3", "sceneHeading", `${typed}ốn`, values),
+      ],
+      [
+        "whole lines above",
+        [0, 0],
+        [2, 0],
+        element("3", "sceneHeading", `${typed}bốn`, values),
+      ],
+      [
+        "text only in the first",
+        [0, 1],
+        [2, 3],
+        element("1", "action", `m${typed}`, values),
+      ],
+      ["everything", [0, 0], [2, 3], element("1", "action", typed, values)],
+    ])("%s", (_case, from, to, left) => {
+      for (const [anchor, head] of [
+        [from, to],
+        [to, from],
+      ] as const) {
+        const page = new Page(scene, anchor, head);
+        act(page);
+        expect(page.elements).toEqual([left]);
+        expect(page.cursor).toEqual([true, left.id, from[1] + typed.length]);
+        expect(stepsToUndo(page.state)).toBe(1);
+        undo(page.state, page.dispatch);
+        expect(page.elements).toEqual(scene);
+      }
+    });
+  });
+});

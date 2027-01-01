@@ -1,0 +1,110 @@
+import { baseKeymap } from "@tiptap/pm/commands";
+import type { Command, EditorState } from "@tiptap/pm/state";
+import type { EditorView } from "@tiptap/pm/view";
+
+import { elementNodes } from "./elements-in-document";
+import { joinLines } from "./join-lines";
+import { ownStep } from "./own-step";
+import { changeElementType } from "./set-element-type";
+
+// Inside the text of a line, the webview deletes the letters itself. It also
+// gets the key while an input method is composing, because a change could lose
+// the letters being composed.
+
+/** The line of the cursor with its neighbors, or null while text is selected. */
+function linesAtCursor({ doc, selection }: EditorState) {
+  if (!selection.empty) return null;
+  const { from, $from } = selection;
+  const [line] = elementNodes(doc, from, from);
+  if (!line) return null;
+  return {
+    ...line,
+    offset: $from.parentOffset,
+    hasLineAbove: line.position > 0,
+    hasLineBelow: line.position + line.node.nodeSize < doc.content.size,
+  };
+}
+
+const isEmptyDialogue = (state: EditorState) => {
+  const line = linesAtCursor(state);
+  return (
+    line?.node.attrs.elementType === "dialogue" && line.node.content.size === 0
+  );
+};
+
+/** From the end of the text of one line to the start of the next. */
+const BETWEEN_LINES = 2;
+
+const deleteSelected: Command = (state, dispatch) => {
+  const { empty, from, to } = state.selection;
+  if (empty) return false;
+  dispatch?.(joinLines(state.tr, from, to).scrollIntoView());
+  return true;
+};
+
+/**
+ * Joins a line with the one above it. An empty Dialogue becomes an Action first,
+ * so that the writer can leave a conversation without adding a line.
+ */
+export const pressBackspace: Command = ownStep((state, dispatch, view) => {
+  if (view?.composing) return false;
+  if (deleteSelected(state, dispatch, view)) return true;
+
+  const line = linesAtCursor(state);
+  if (!line || line.offset > 0) return false;
+
+  const tr = state.tr;
+  if (isEmptyDialogue(state)) {
+    changeElementType(tr, line, "action");
+  } else if (line.hasLineAbove) {
+    const cursor = state.selection.from;
+    joinLines(tr, cursor - BETWEEN_LINES, cursor);
+  }
+  if (tr.docChanged) dispatch?.(tr.scrollIntoView());
+  // Also on the first line, where the webview could remove the line itself.
+  return true;
+});
+
+/** Joins a line with the one below it. */
+export const pressDelete: Command = ownStep((state, dispatch, view) => {
+  if (view?.composing) return false;
+  if (deleteSelected(state, dispatch, view)) return true;
+
+  const line = linesAtCursor(state);
+  if (!line || line.offset < line.node.content.size) return false;
+
+  if (line.hasLineBelow) {
+    const cursor = state.selection.from;
+    const tr = joinLines(state.tr, cursor, cursor + BETWEEN_LINES);
+    dispatch?.(tr.scrollIntoView());
+  }
+  return true;
+});
+
+/**
+ * ProseMirror's keys with our own Backspace and Delete, also where they are
+ * pressed with other keys, such as Ctrl+Backspace, or Ctrl+H on macOS.
+ */
+export const baseKeys: Readonly<Record<string, Command>> = Object.fromEntries(
+  Object.entries(baseKeymap).map(([key, command]) => {
+    if (command === baseKeymap.Backspace) return [key, pressBackspace];
+    if (command === baseKeymap.Delete) return [key, pressDelete];
+    return [key, ownStep(command)];
+  }),
+);
+
+/**
+ * Stops a Backspace that is held down at an empty Dialogue line. The press began
+ * before the line was empty, so it must not change the type.
+ */
+export function stopHeldBackspace(
+  view: EditorView,
+  { key, repeat }: KeyboardEvent,
+): boolean {
+  return (
+    key === "Backspace" &&
+    repeat &&
+    !view.composing &&
+    isEmptyDialogue(view.state)
+  );
+}

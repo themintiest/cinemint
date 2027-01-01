@@ -1,10 +1,12 @@
-import { closeHistory } from "@tiptap/pm/history";
+import { closeHistory, isHistoryTransaction } from "@tiptap/pm/history";
 import {
   type Command,
   type EditorState,
   Plugin,
   type Transaction,
 } from "@tiptap/pm/state";
+
+import { joinLines } from "./join-lines";
 
 const OWN_STEP = "ownUndoStep";
 
@@ -72,12 +74,18 @@ export function separateSelection(
   tr: Transaction,
   composition: CompositionState,
 ): Transaction {
+  // An undo can remove just the selected text, and must stay an undo.
+  if (isHistoryTransaction(tr) || tr.getMeta(OWN_STEP) === true) return tr;
+
   if (deletesSelection(state, tr)) {
-    if (!composition.isStarting) return asOwnStep(tr);
-    // The new word joins this step only beside the deleted text, and the editor
-    // can delete the whole first line. That line keeps its ID and type here.
-    const { from, to } = state.selection;
-    return closeHistory(state.tr.delete(from, to));
+    const { $from, $to, from, to } = state.selection;
+    // The new word joins this step only beside the deleted text.
+    if (composition.isStarting) {
+      return closeHistory(joinLines(state.tr, from, to));
+    }
+    if ($from.sameParent($to)) return asOwnStep(tr);
+    // The editor has its own rules for the line that is left.
+    return asOwnStep(joinLines(state.tr, from, to).scrollIntoView());
   }
 
   const id: unknown = tr.getMeta("composition");
