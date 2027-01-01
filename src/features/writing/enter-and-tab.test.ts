@@ -261,12 +261,36 @@ describe("with text selected", () => {
     expect(transactions).toHaveLength(1);
   });
 
-  test("Enter replaces it across lines", () => {
-    const { elements } = press(open(lines, [0, 3], [1, 3]), "Enter");
-    expect(elements).toEqual([
-      element("1", "action", "một"),
-      element(NEW_ID, "action", "bốn"),
-      lines[2],
+  test.each<[name: string, from: Place, to: Place, left: [string, string]]>([
+    ["text in both", [0, 3], [2, 3], ["một", "bếp"]],
+    ["only the line breaks", [0, 7], [2, 0], ["một hai", "ba bếp"]],
+  ])(
+    "Enter across lines keeps the ID and type of both ends: %s",
+    (_name, from, to, [above, below]) => {
+      const values = { pageBreakBefore: true };
+      const scene = [
+        element("1", "action", "một hai", { centered: true }),
+        element("2", "shot"),
+        element("3", "sceneHeading", "ba bếp", values),
+      ];
+      const { state, elements, transactions } = press(
+        open(scene, from, to),
+        "Enter",
+      );
+      expect(elements).toEqual([
+        element("1", "action", above, { centered: true }),
+        element("3", "sceneHeading", below, values),
+      ]);
+      expect(cursor(state)).toEqual({ empty: true, id: "3", offset: 0 });
+      expect(transactions).toHaveLength(1);
+    },
+  );
+
+  test("Enter from the start of a line into a Scene Heading keeps its ID", () => {
+    const scene = [lines[0]!, element("2", "sceneHeading", "ba bếp")];
+    expect(press(open(scene, [0, 0], [1, 3]), "Enter").elements).toEqual([
+      element(NEW_ID, "action"),
+      element("2", "sceneHeading", "bếp"),
     ]);
   });
 

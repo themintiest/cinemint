@@ -1,10 +1,14 @@
-import { type Command, TextSelection } from "@tiptap/pm/state";
+import {
+  type Command,
+  TextSelection,
+  type Transaction,
+} from "@tiptap/pm/state";
 
 import { KEY_RULES, typeAfterEnterOnEmpty } from "../../core/enter-and-tab";
 import { newId } from "../../core/new-id";
 import { splitElement } from "../../core/split-element";
 import { elementValues, toEditorAttributes } from "./conversion";
-import { selectedElementNodes } from "./elements-in-document";
+import { elementNodes, selectedElementNodes } from "./elements-in-document";
 import { changeElementType } from "./set-element-type";
 
 // Each command makes one transaction, and leaves the key alone while an input
@@ -14,7 +18,13 @@ import { changeElementType } from "./set-element-type";
 export const pressEnter: Command = (state, dispatch, view) => {
   if (view?.composing) return false;
 
-  const tr = state.tr.deleteSelection();
+  const tr = state.tr;
+  if (deleteBetweenLines(tr)) {
+    dispatch?.(tr.scrollIntoView());
+    return true;
+  }
+
+  tr.deleteSelection();
   const [line] = selectedElementNodes(tr.selection);
   if (!line) return false;
 
@@ -39,6 +49,29 @@ export const pressEnter: Command = (state, dispatch, view) => {
   if (tr.docChanged) dispatch?.(tr.scrollIntoView());
   return true;
 };
+
+/**
+ * Deletes a selection that leaves text in two lines, without joining them: the
+ * line that Enter would start is already there. Joining and splitting again
+ * would give it a new ID and type, and a Scene Heading would lose its scene.
+ */
+function deleteBetweenLines(tr: Transaction): boolean {
+  const { $from, $to, from, to } = tr.selection;
+  const isJoinOfTexts =
+    !$from.sameParent($to) &&
+    $from.parentOffset > 0 &&
+    $to.parentOffset < $to.parent.content.size;
+  const last = elementNodes(tr.doc, from, to).at(-1);
+  if (!isJoinOfTexts || !last) return false;
+
+  // From the end, so that the earlier positions stay valid.
+  tr.delete(last.position + 1, to);
+  tr.delete($from.after(), last.position);
+  tr.delete(from, $from.end());
+  const start = tr.mapping.map(last.position + 1);
+  tr.setSelection(TextSelection.create(tr.doc, start));
+  return true;
+}
 
 /**
  * Changes the type of an empty line, and adds a new one after a line with text.
