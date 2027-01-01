@@ -19,7 +19,6 @@ import { ELEMENT_NODE } from "./elements-in-document";
 import { pressEnter, pressShiftEnter, pressTab } from "./enter-and-tab";
 import { pastePlainText } from "./paste-plain-text";
 import { changeOverLines, typeOverLines } from "./type-over-lines";
-import { typeShortcutKeys } from "./type-shortcuts";
 import { undoRedo } from "./undo-redo";
 import { uniqueElementIds } from "./unique-element-ids";
 
@@ -93,7 +92,6 @@ const Editing = Extension.create({
         handleDOMEvents: { beforeinput: changeOverLines },
       },
     }),
-    typeShortcutKeys(KEYBOARD_PLATFORM),
     keymap({
       ...baseKeys,
       Enter: pressEnter,

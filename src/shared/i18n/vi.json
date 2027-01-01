@@ -27,6 +27,14 @@
     "saveAs": "Lưu thành…",
     "type": "Kịch bản Cinemint"
   },
+  "fixedShortcuts": {
+    "title": "Phím tắt cố định",
+    "save": "Lưu",
+    "saveAs": "Lưu thành",
+    "undo": "Hoàn tác",
+    "redo": "Làm lại",
+    "settings": "Cài đặt"
+  },
   "history": {
     "undo": "Hoàn tác",
     "redo": "Làm lại"
@@ -70,6 +78,18 @@
   "typeMenu": {
     "label": "Loại dòng: {{type}}",
     "mixed": "Nhiều loại"
+  },
+  "typeShortcuts": {
+    "title": "Phím tắt cho loại dòng",
+    "change": "{{type}}: {{shortcut}}. Đổi phím tắt",
+    "recording": "{{type}}: nhấn phím tắt mới",
+    "waiting": "Nhấn phím…",
+    "press": "Nhấn phím tắt như {{example}}, với một chữ cái hoặc chữ số. Nhấn Esc để hủy.",
+    "usedByCommand": "{{shortcut}} đã là phím tắt của {{command}}. Hãy nhấn phím khác.",
+    "usedByType": "{{shortcut}} đã là phím tắt của {{type}}. Hãy nhấn phím khác.",
+    "keptForApp": "{{shortcut}} được dành cho một phím tắt cố định của Cinemint. Hãy nhấn phím khác.",
+    "usedBySystem": "{{shortcut}} là phím tắt của hệ thống. Hãy nhấn phím khác.",
+    "restore": "Khôi phục phím tắt mặc định"
   },
   "window": {
     "title": "{{name}} - Cinemint"

@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { isShortcut } from "./keyboard";
+import { isShortcut, letterOrDigit } from "./keyboard";
 
 const press = (key: string, held = "", code = "") => ({
   key,
@@ -30,4 +30,24 @@ test.each([
 ])("%s: %j", (name, event, expected) => {
   const shortcut = name.split(" ")[0] ?? "";
   expect(isShortcut(event, shortcut)).toBe(expected);
+});
+
+test.each([
+  ["a letter", "e", 69, "e"],
+  ["a letter with Caps Lock", "E", 69, "e"],
+  ["a digit", "1", 49, "1"],
+  ["a digit of the number pad", "1", 97, "1"],
+  // The letter counts, not its place.
+  ["a letter on a Dvorak keyboard", "o", 83, "o"],
+  ["a letter on a Russian keyboard", "ы", 83, "s"],
+  ["the digit row of a French keyboard", "&", 49, "1"],
+  ["the digit row of a Vietnamese keyboard", "ă", 49, "1"],
+  ["a comma", ",", 188, null],
+  ["a space", " ", 32, null],
+  ["a function key", "F1", 112, null],
+  // Has the code of a letter or digit in another table.
+  ["an accent waiting for its letter", "Dead", 53, null],
+  ["a key that an input method took", "Process", 229, null],
+])("%s", (_name, key, keyCode, expected) => {
+  expect(letterOrDigit({ key, keyCode })).toBe(expected);
 });

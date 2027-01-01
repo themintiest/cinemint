@@ -5,6 +5,7 @@ import { page, userEvent } from "vitest/browser";
 
 import { DEFAULT_PAGE_STYLE } from "../../core/page-style";
 import { blankElements } from "../../core/screenplay";
+import { DEFAULT_TYPE_SHORTCUTS } from "../../core/type-shortcuts";
 import { createTranslations } from "../../shared/i18n/i18n";
 import { MissingFontNotice } from "./missing-font-notice";
 import { ScreenplayPage } from "./screenplay-page";
@@ -13,7 +14,11 @@ import { useScreenplayEditor } from "./use-screenplay-editor";
 const ELEMENTS = blankElements();
 
 function PageWithNotice() {
-  const editor = useScreenplayEditor(ELEMENTS, DEFAULT_PAGE_STYLE);
+  const editor = useScreenplayEditor(
+    ELEMENTS,
+    DEFAULT_PAGE_STYLE,
+    () => DEFAULT_TYPE_SHORTCUTS,
+  );
   return (
     <>
       <MissingFontNotice

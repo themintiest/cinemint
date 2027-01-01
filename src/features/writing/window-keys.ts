@@ -5,19 +5,30 @@ import type { EditorView } from "@tiptap/pm/view";
 import { POPUP } from "../../shared/keyboard";
 import { TEXT_FIELD } from "../../shared/text-field";
 
+type KeyHandler = (view: EditorView, event: KeyboardEvent) => boolean;
+
 /**
  * Keys that work in the whole window, for example after a click beside the
  * page, except in another text field, which has its own keys. An open menu or
  * dialog covers the page, so the keys do nothing there. Nor do they while the
- * page is read-only, when the focus can be outside the dialog.
+ * page is read-only, when the focus can be outside the dialog. The keys are
+ * asked for at each press, because the writer can change some of them.
  */
-export function windowKeys(commands: Readonly<Record<string, Command>>) {
-  const handleKeyDown = exactKeys(
-    Object.entries(commands).map(([key, command]) => [key, takeKey(command)]),
-  );
-  const ignoreKey = exactKeys(
-    Object.keys(commands).map((key) => [key, () => true]),
-  );
+export function windowKeys(
+  getCommands: () => Readonly<Record<string, Command>>,
+) {
+  const handleKeyDown: KeyHandler = (view, event) =>
+    exactKeys(
+      Object.entries(getCommands()).map(([key, command]) => [
+        key,
+        takeKey(command),
+      ]),
+    )(view, event);
+  const ignoreKey: KeyHandler = (view, event) =>
+    exactKeys(Object.keys(getCommands()).map((key) => [key, () => true]))(
+      view,
+      event,
+    );
   return new Plugin({
     props: { handleKeyDown },
     view(view) {
@@ -46,13 +57,13 @@ export function windowKeys(commands: Readonly<Record<string, Command>>) {
  * With Shift and Caps Lock, ProseMirror also tries a key as if Shift were not
  * pressed: Ctrl+Shift+T would act as Ctrl+T.
  */
-function exactKeys(keys: [key: string, command: Command][]) {
+function exactKeys(keys: [key: string, command: Command][]): KeyHandler {
   const hasShift = ([key]: [string, Command]) => key.includes("Shift-");
   const withShift = keydownHandler(Object.fromEntries(keys.filter(hasShift)));
   const withoutShift = keydownHandler(
     Object.fromEntries(keys.filter((entry) => !hasShift(entry))),
   );
-  return (view: EditorView, event: KeyboardEvent) =>
+  return (view, event) =>
     (event.shiftKey ? withShift : withoutShift)(view, event);
 }
 
