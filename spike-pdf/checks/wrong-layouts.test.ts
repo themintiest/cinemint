@@ -117,6 +117,20 @@ const unusual: [string, Draft[]][] = [
     [["action", `a${"\n".repeat(150)}b`], fill(60)],
   ],
   [
+    "a blank page in a speech between manual page breaks",
+    [
+      ["character", "Lan"],
+      ["dialogue", "a"],
+      ["dialogue", "", "new page"],
+      ["dialogue", "b", "new page"],
+      fill(80),
+    ],
+  ],
+  [
+    "a page full of line breaks in a speech",
+    [["character", "Lan"], ["dialogue", `a${"\n".repeat(150)}b`], fill(60)],
+  ],
+  [
     "spaces at the start of a line",
     [
       ["action", "  Mưa."],

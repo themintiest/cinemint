@@ -114,6 +114,14 @@ test("a chain of Shots longer than a page fills the page", () => {
   assert.deepEqual(broken, [0]);
 });
 
+test("a name longer than a page is cut and loses nothing", () => {
+  const { pages } = layOut(
+    ["character", "b\n".repeat(69) + "b"],
+    ["dialogue", "a\n".repeat(69) + "a"],
+  );
+  assert.equal(pages.flat().length, 140);
+});
+
 test("a Shot longer than a page is cut and loses nothing", () => {
   const { pages, broken } = layOut(["shot", "b\n".repeat(99) + "b"]);
   assert.equal(pages.flat().length, 100);

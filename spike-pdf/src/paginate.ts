@@ -106,6 +106,7 @@ function nextPage(
     }
     if (isManual) break;
   }
+  // OPEN: what to do when no break keeps every rule, as in a page full of Shots.
   const end = lastAllowed ?? lastFitting;
   if (end === undefined) throw new Error("The page is too short for a line.");
   return { start, end, breaksRules: lastAllowed === undefined };

@@ -113,10 +113,11 @@ function speechContinuation(
   if (more === undefined) throw new Error("(MORE) has no line.");
   // OPEN: which spellings count as (CONT'D). For now, any case and both apostrophes.
   const isContinued = /\(cont['\u2019]d\)$/i.test(name);
-  return {
-    more,
-    repeatedName: place(isContinued ? name : `${name} (CONT'D)`),
-  };
+  const repeatedName = place(isContinued ? name : `${name} (CONT'D)`);
+  // OPEN: a name so long that two lines and (MORE) do not fit under it. For now,
+  // nothing is generated.
+  if (repeatedName.length + 3 > page.linesPerPage) return undefined;
+  return { more, repeatedName };
 }
 
 function sceneNumbers(

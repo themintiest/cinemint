@@ -324,13 +324,18 @@ export function checkPages(
           break;
         }
         page += 1;
-        // A page can hold only lines that cannot be seen.
-        while (found[page]?.length === 0) {
-          const blank = blankPageStart(start, index);
+        // A page can hold only lines that cannot be seen, in a speech under the name.
+        for (let rows = found[page]; rows !== undefined; rows = found[page]) {
+          const isBlank = rows.every(
+            ({ x, text }) => near(x, characterX) && text !== line.text,
+          );
+          const blank = isBlank ? blankPageStart(start, index) : undefined;
           if (blank === undefined) break;
-          checkGeneratedText(page - 1, blank, rowAfter(start, blank), more, []);
-          more = undefined;
-          start = { line: blank, nameRows: 0 };
+          const nameRows = rows.filter(({ text }) => text !== "(MORE)");
+          const end = rowAfter(start, blank);
+          checkGeneratedText(page - 1, blank, end, more, nameRows);
+          more = rows.find(({ text }) => text === "(MORE)");
+          start = { line: blank, nameRows: nameRows.length };
           starts.push(start);
           page += 1;
         }
@@ -359,7 +364,7 @@ export function checkPages(
         while (
           first > Math.max(previous, start.line) + 1 &&
           (rowOf(first, top0, index) < row.row ||
-            rowOf(start.line, start.nameRows, first - 1) >= linesPerPage)
+            rowsUsed(start, first) > linesPerPage)
         )
           first -= 1;
         checkGeneratedText(
@@ -414,11 +419,16 @@ export function checkPages(
     return rowOf(start.line, start.nameRows, end - 1) + 1;
   }
 
+  /** The same with (MORE), if the page needs it. */
+  function rowsUsed(start: PageStart, end: number): number {
+    return rowAfter(start, end) + (cutsNamedSpeech(end) ? 1 : 0);
+  }
+
   /** Where a page without visible text starts: a manual break, or a full page. */
   function blankPageStart(start: PageStart, until: number): number | undefined {
     for (let i = start.line + 1; i <= until; i += 1) {
       if (lines[i]?.isManualBreak) return i;
-      if (rowAfter(start, i + 1) <= linesPerPage) continue;
+      if (rowsUsed(start, i + 1) <= linesPerPage) continue;
       while (i > start.line + 1 && brokenRules(start.line, i).length > 0)
         i -= 1;
       return i;
