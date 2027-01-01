@@ -1,0 +1,218 @@
+/// <reference types="@vitest/browser-playwright" />
+import "../shared/theme/theme.css";
+
+import { StrictMode } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { I18nextProvider } from "react-i18next";
+import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { cdp, page, server, userEvent } from "vitest/browser";
+
+import { openSettings } from "../features/settings";
+import { inMemorySettingsStore } from "../features/settings/in-memory-settings-store";
+import { createTranslations } from "../shared/i18n/i18n";
+import { App } from "./app";
+import { turnOffWebviewMenu } from "./webview-menu";
+
+// As in main.tsx. Keys pressed after a right-click would choose from the menu.
+turnOffWebviewMenu(window);
+
+const TEXT = "INT. NHÀ\nMưa rơi";
+const MODIFIER = /Mac/.test(navigator.platform) ? "Meta" : "Control";
+const SHORTCUT = `{${MODIFIER}>},{/${MODIFIER}}`;
+
+let root: Root;
+let container: HTMLElement;
+
+const screenplay = page.getByRole("textbox");
+const settingsButton = page.getByRole("button", { name: "Settings" });
+const dialog = page.getByRole("dialog");
+const closeButton = page.getByRole("button", { name: "Close" });
+
+const pageElement = () => {
+  const element = document.querySelector<HTMLElement>(".screenplay-page");
+  if (!element) throw new Error("the page is missing");
+  return element;
+};
+/** With one line for each element. */
+const text = () =>
+  [...pageElement().children].map((line) => line.textContent).join("\n");
+const selected = () => document.getSelection()?.toString();
+const pixels = async () => {
+  const image: unknown = await screenplay.screenshot({
+    base64: true,
+    save: false,
+  });
+  if (typeof image !== "string") throw new Error("the image is not a text");
+  return image;
+};
+
+async function type(value: string) {
+  await userEvent.keyboard(value);
+}
+
+beforeEach(async () => {
+  container = document.createElement("div");
+  document.body.append(container);
+  const settings = await openSettings(inMemorySettingsStore(), {
+    language: "en",
+  });
+  root = createRoot(container);
+  root.render(
+    <StrictMode>
+      <I18nextProvider i18n={createTranslations("en")}>
+        <App setWindowTitle={() => Promise.resolve()} settings={settings} />
+      </I18nextProvider>
+    </StrictMode>,
+  );
+  await expect.element(screenplay).toHaveFocus();
+  await type("INT. NHÀ{Enter}Mưa rơi");
+  await expect.poll(text).toBe(TEXT);
+});
+
+afterEach(() => {
+  root.unmount();
+  container.remove();
+});
+
+/** Selects the last three letters, and gives what the page then looks like. */
+async function selectLetters() {
+  const before = await pixels();
+  await type("{Shift>}{ArrowLeft}{ArrowLeft}{ArrowLeft}{/Shift}");
+  expect(selected()).toBe("rơi");
+  const after = await pixels();
+  expect(after).not.toBe(before);
+  return after;
+}
+
+const WAYS_TO_OPEN: [string, () => Promise<unknown>][] = [
+  ["a click", () => userEvent.click(settingsButton)],
+  ["the shortcut", () => type(SHORTCUT)],
+];
+
+const WAYS_TO_CLOSE: [string, () => Promise<unknown>][] = [
+  ["Escape", () => type("{Escape}")],
+  ["a click on Close", () => userEvent.click(closeButton)],
+  ["Enter on Close", () => type("{Tab}{Enter}")],
+  ["Enter held on Close", () => type("{Tab}{Enter>20/}")],
+  [
+    "a click beside it",
+    () => userEvent.click(document.body, { position: { x: 300, y: 300 } }),
+  ],
+];
+
+describe.each(WAYS_TO_OPEN)("Settings opened by %s", (_open, open) => {
+  test.each(WAYS_TO_CLOSE)("and closed by %s", async (_close, close) => {
+    const look = await selectLetters();
+    await open();
+    await expect.element(dialog).toBeVisible();
+    await expect
+      .poll(() => dialog.element().contains(document.activeElement))
+      .toBe(true);
+    expect(text()).toBe(TEXT);
+
+    await close();
+    await expect.element(dialog).not.toBeInTheDocument();
+    await expect.element(screenplay).toHaveFocus();
+    expect(text()).toBe(TEXT);
+    expect(selected()).toBe("rơi");
+    await expect.poll(pixels).toBe(look);
+
+    // The editor has the same selection as the webview, and can be edited.
+    await type("X");
+    await expect.poll(text).toBe("INT. NHÀ\nMưa X");
+    await type(`{${MODIFIER}>}z{/${MODIFIER}}`);
+    await expect.poll(text).toBe(TEXT);
+  });
+});
+
+test.each(["Enter", "the shortcut"])(
+  "Settings opened from another button with %s",
+  async (key) => {
+    await selectLetters();
+    const button =
+      key === "Enter"
+        ? settingsButton
+        : page.getByRole("button", { name: "Undo" });
+    (button.element() as HTMLElement).focus();
+    const look = await pixels();
+    await type(key === "Enter" ? "{Enter}" : SHORTCUT);
+    await expect.element(dialog).toBeVisible();
+
+    await type("{Escape}");
+    await expect.element(dialog).not.toBeInTheDocument();
+    await expect.element(button).toHaveFocus();
+    expect(text()).toBe(TEXT);
+    expect(selected()).toBe("rơi");
+    await expect.poll(pixels).toBe(look);
+  },
+);
+
+test("keys and edits do not reach the page while Settings is open", async () => {
+  await selectLetters();
+  await type(SHORTCUT);
+  await expect.element(dialog).toBeVisible();
+  // Backspace outside a text field makes WebKit on Windows go back a page, which
+  // ends the test. The app has no page to go back to.
+  const backspace = server.browser === "webkit" ? "" : "{Backspace}";
+  const keys = `x${backspace}{Delete}{${MODIFIER}>}ztv{/${MODIFIER}}`;
+  await type(keys);
+  // This leaves the dialog open, and takes the focus out of it.
+  await userEvent.click(document.body, {
+    button: "right",
+    position: { x: 300, y: 300 },
+  });
+  await type(keys);
+  for (const event of ["paste", "cut", "drop", "beforeinput"]) {
+    const data = new DataTransfer();
+    data.setData("text/plain", "pasted");
+    const init = { bubbles: true, cancelable: true, clipboardData: data };
+    const edit =
+      event === "beforeinput"
+        ? new InputEvent(event, {
+            ...init,
+            inputType: "insertText",
+            data: "pasted",
+          })
+        : new ClipboardEvent(event, init);
+    pageElement().lastElementChild?.dispatchEvent(edit);
+  }
+  await expect.element(dialog).toBeVisible();
+  expect(text()).toBe(TEXT);
+
+  await type("{Escape}");
+  await expect.element(screenplay).toHaveFocus();
+  expect(text()).toBe(TEXT);
+  expect(selected()).toBe("rơi");
+});
+
+// Only Chromium lets a test act as an input method.
+test.runIf(server.browser === "chromium")(
+  "a click on Settings keeps the word that is being composed",
+  async () => {
+    await type(" ");
+    const changes: string[] = [];
+    for (const event of ["compositionend", "focusout"]) {
+      pageElement().addEventListener(event, () =>
+        changes.push(`${event}: ${text().split("\n")[1]}`),
+      );
+    }
+    for (const word of ["V", "Vi", "Viê", "Việ"]) {
+      await cdp().send("Input.imeSetComposition", {
+        text: word,
+        selectionStart: word.length,
+        selectionEnd: word.length,
+      });
+    }
+    expect(text()).toBe(`${TEXT} Việ`);
+
+    await userEvent.click(settingsButton);
+    await expect.element(dialog).toBeVisible();
+    expect(text()).toBe(`${TEXT} Việ`);
+    expect(changes[0]).toBe("compositionend: Mưa rơi Việ");
+
+    await type("{Escape}");
+    await expect.element(screenplay).toHaveFocus();
+    await type("t");
+    await expect.poll(text).toBe(`${TEXT} Việt`);
+  },
+);

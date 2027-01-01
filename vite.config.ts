@@ -1,5 +1,6 @@
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
+import { playwright } from "@vitest/browser-playwright";
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
@@ -16,6 +17,31 @@ export default defineConfig({
     // The oldest webviews the app supports: WebView2 updates itself, macOS 15 ships Safari 18.
     target: ["chrome111", "safari18"],
   },
-  // Vitest reads every CSS file as empty by default; the contrast test needs it.
-  test: { dir: "src", css: true },
+  test: {
+    dir: "src",
+    // Vitest reads every CSS file as empty by default; the contrast test needs it.
+    css: true,
+    projects: [
+      {
+        extends: true,
+        test: { name: "node", exclude: ["**/*.browser.test.tsx"] },
+      },
+      {
+        extends: true,
+        test: {
+          name: "browser",
+          include: ["**/*.browser.test.tsx"],
+          browser: {
+            enabled: true,
+            headless: true,
+            screenshotFailures: false,
+            provider: playwright(),
+            viewport: { width: 1200, height: 800 },
+            // The engines of WebView2 on Windows and of the webview on macOS.
+            instances: [{ browser: "chromium" }, { browser: "webkit" }],
+          },
+        },
+      },
+    ],
+  },
 });

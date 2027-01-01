@@ -21,10 +21,11 @@ Built with Tauri 2, React and TypeScript.
 You need Node.js 24, or 26 or newer, [pnpm](https://pnpm.io/installation), and Rust with the other [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your system. `pnpm check` also needs [cargo-deny](https://embarkstudios.github.io/cargo-deny/): `cargo install --locked cargo-deny`.
 
 ```sh
-pnpm install      # install the frontend dependencies
-pnpm app:dev      # start the app in development
-pnpm check        # run every check
-pnpm app:build    # build the app and its installer
+pnpm install       # install the frontend dependencies
+pnpm test:browsers # install the browsers for the tests, once
+pnpm app:dev       # start the app in development
+pnpm check         # run every check
+pnpm app:build     # build the app and its installer
 ```
 
 The installer is written to `src-tauri/target/release/bundle/`.

@@ -10,8 +10,6 @@ interface SettingsDialogProps {
   settings: SettingsService;
   isOpen: boolean;
   onClose: () => void;
-  /** Puts the focus back where it was. */
-  onRestoreFocus: () => void;
 }
 
 /** The settings of the app on this machine. Each change applies at once. */
@@ -19,7 +17,6 @@ export function SettingsDialog({
   settings,
   isOpen,
   onClose,
-  onRestoreFocus,
 }: SettingsDialogProps) {
   const { t } = useTranslation();
   const state = useSyncExternalStore(
@@ -36,18 +33,11 @@ export function SettingsDialog({
       open={isOpen}
     >
       <Dialog.Portal>
-        <Dialog.Backdrop
-          className="fixed inset-0 z-50 bg-overlay"
-          // A right-click does not close the dialog, and must not take the focus
-          // out of it: the keys would change the page behind it.
-          onMouseDown={(event) => event.preventDefault()}
-        />
+        <Dialog.Backdrop className="fixed inset-0 z-50 bg-overlay" />
         <Dialog.Popup
           className="fixed top-1/2 left-1/2 z-50 max-h-[calc(100vh-2rem)] w-112 max-w-[calc(100vw-2rem)] -translate-1/2 overflow-y-auto rounded-lg bg-card p-6 shadow-page outline-none"
-          finalFocus={() => {
-            onRestoreFocus();
-            return false;
-          }}
+          // The app puts the focus back where it was.
+          finalFocus={false}
         >
           <Dialog.Title className="mb-4 text-lg font-semibold">
             {t("settings.title")}
