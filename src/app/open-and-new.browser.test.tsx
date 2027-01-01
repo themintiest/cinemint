@@ -326,7 +326,7 @@ describe.runIf(server.browser === "chromium")("a word being composed", () => {
       selectionStart: word.length,
       selectionEnd: word.length,
     });
-  /** As a key that the input method does not use. */
+  /** As an input method passes on a key that it does not use. */
   const pressNow = (key: string) =>
     document.querySelector(".screenplay-page")?.dispatchEvent(
       new KeyboardEvent("keydown", {
@@ -335,6 +335,8 @@ describe.runIf(server.browser === "chromium")("a word being composed", () => {
         ctrlKey: MODIFIER === "Control",
         metaKey: MODIFIER === "Meta",
         key,
+        // Without it, the editor ends the word itself.
+        isComposing: true,
       }),
     );
 
