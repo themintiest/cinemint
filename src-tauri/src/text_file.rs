@@ -2,9 +2,13 @@
 //! the complete old file or the complete new one. Knows nothing about what the
 //! text means.
 
+use std::ffi::OsString;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, ErrorKind, Write};
 use std::path::{Path, PathBuf};
+use std::sync::mpsc;
+use std::thread;
+use std::time::Duration;
 
 use serde::Serialize;
 use sha2::{Digest, Sha256};
@@ -60,26 +64,55 @@ pub fn look_at(path: &Path) -> Option<Place> {
     })
 }
 
-/// Compares the paths as the system stores them, not as they are written.
+/// Long enough for a slow drive that works.
+const LOOKUP_LIMIT: Duration = Duration::from_secs(2);
+
+/// Whether two paths are one file, however they are written. A drive that has
+/// stopped answering must not hold up a save to another one, so after a while
+/// only the paths themselves are compared.
 pub fn is_same_file(path: &Path, other: &Path) -> bool {
-    match (fs::canonicalize(path), fs::canonicalize(other)) {
-        (Ok(path), Ok(other)) => path == other,
-        // Nothing is left to ask about, so compare the folders and the names.
-        (Err(_), Err(_)) => {
-            let [path, other] = [path, other].map(real_path);
-            path == other || (ignores_case() && folded(&path) == folded(&other))
-        }
-        _ => false,
+    let (paths, others) = (path.to_path_buf(), other.to_path_buf());
+    path == other
+        || within(LOOKUP_LIMIT, move || are_one_file(&paths, &others))
+            .unwrap_or_else(|| folded(path) == folded(other))
+}
+
+/// Gives nothing when the answer takes too long. The question then goes on
+/// without anybody waiting for it.
+fn within<T: Send + 'static>(
+    limit: Duration,
+    question: impl FnOnce() -> T + Send + 'static,
+) -> Option<T> {
+    let (sender, receiver) = mpsc::channel();
+    thread::spawn(move || sender.send(question()));
+    receiver.recv_timeout(limit).ok()
+}
+
+fn are_one_file(path: &Path, other: &Path) -> bool {
+    let (real, real_other) = (real_path(path), real_path(other));
+    // Also answers for a file that is gone, or that another program is just
+    // replacing.
+    folded(&real) == folded(&real_other)
+        // One network folder can have several names. Some drives give all files
+        // the same number, so the name must fit too.
+        || (real.file_name().map(Path::new).map(folded)
+            == real_other.file_name().map(Path::new).map(folded)
+            && same_file::is_same_file(path, other).unwrap_or(false))
+}
+
+/// A path in the form in which Windows and macOS compare names, unless somebody
+/// changed that for a folder or disk.
+fn folded(path: &Path) -> OsString {
+    let Some(text) = path.to_str() else {
+        return path.into();
+    };
+    #[cfg(target_os = "macos")]
+    let text = &unicode_normalization::UnicodeNormalization::nfc(text).collect::<String>();
+    if cfg!(any(windows, target_os = "macos")) {
+        text.to_lowercase().into()
+    } else {
+        text.into()
     }
-}
-
-/// What Windows and macOS do, unless somebody changed it for a folder or disk.
-fn ignores_case() -> bool {
-    cfg!(any(windows, target_os = "macos"))
-}
-
-fn folded(path: &Path) -> Option<String> {
-    path.to_str().map(str::to_lowercase)
 }
 
 /// The moments of a write at which a test can interfere.
@@ -313,6 +346,7 @@ mod tests {
     use super::*;
 
     const NAME: &str = "Mưa Đêm ở Huế.scrx";
+    const NAME_IN_NFD: &str = "Mu\u{31b}a \u{110}e\u{302}m o\u{31b}\u{309} Hue\u{302}\u{301}.scrx";
     const ALL_STEPS: [Step; 6] = [
         Step::Compare,
         Step::CreateTemporary,
@@ -481,9 +515,45 @@ mod tests {
             }
             assert!(is_same_file(&path, &path));
             assert!(is_same_file(&path, &detour.join(NAME)));
-            assert_eq!(is_same_file(&path, &capitals), ignores_case());
+            assert_eq!(
+                is_same_file(&path, &capitals),
+                cfg!(any(windows, target_os = "macos"))
+            );
+            // Windows has two files with these names.
+            assert_eq!(
+                is_same_file(&path, &folder.path().join(NAME_IN_NFD)),
+                cfg!(target_os = "macos")
+            );
             assert!(!is_same_file(&path, &folder.path().join("Khác.scrx")));
         }
+    }
+
+    /// Needs the hidden share of the system drive, which not every PC has.
+    #[cfg(windows)]
+    #[test]
+    fn a_file_is_the_same_through_another_name_of_its_server() {
+        let folder = folder();
+        let path = folder.path().join(NAME);
+        fs::write(&path, "cũ").unwrap();
+        fs::write(folder.path().join("Khác.scrx"), "cũ").unwrap();
+        let text = path.to_str().unwrap();
+        let share = PathBuf::from(format!(r"\\localhost\{}$\{}", &text[..1], &text[3..]));
+        if !share.exists() {
+            eprintln!("skipped: {} is not reachable", share.display());
+            return;
+        }
+        assert!(is_same_file(&path, &share));
+        assert!(!is_same_file(&path, &share.with_file_name("Khác.scrx")));
+    }
+
+    #[test]
+    fn a_question_that_hangs_is_given_up() {
+        let answer = within(Duration::from_millis(20), || {
+            thread::sleep(Duration::from_millis(500));
+            true
+        });
+        assert_eq!(answer, None);
+        assert_eq!(within(Duration::from_secs(5), || 1), Some(1));
     }
 
     #[test]
