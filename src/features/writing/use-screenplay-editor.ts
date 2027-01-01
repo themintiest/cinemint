@@ -42,7 +42,7 @@ export function useScreenplayEditor(
     editorProps,
     autofocus: "start",
     immediatelyRender: false,
-    // Tiptap would add a <style> tag, which a content policy may block.
+    // Tiptap would add a <style> tag, which the content security policy blocks.
     injectCSS: false,
     // Its key handling resets the type and ID of an empty first line.
     enableCoreExtensions: { keymap: false },
