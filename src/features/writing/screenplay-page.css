@@ -1,12 +1,30 @@
 /* The part of the page that does not depend on the type of an element. */
 .screenplay-page {
   position: relative;
-  font-family: "Courier New", monospace;
-  font-size: 12pt;
   font-variant-ligatures: none;
   line-height: 1;
+  /* Only until line-breaks.ts has cut a long word, while it is composed. */
   overflow-wrap: break-word;
+  tab-size: 1;
   white-space: pre-wrap;
+}
+
+/*
+ * Words that the webview would break in the wrong place, from line-breaks.ts.
+ * The invisible characters are not in the text: a word joiner (2060) holds two
+ * spans of one word together, and a zero width space (200B) lets a word that is
+ * longer than the line go on in the next one.
+ */
+.screenplay-page .unbroken {
+  white-space: pre;
+}
+
+.screenplay-page .unbroken-joined::before {
+  content: "\2060";
+}
+
+.screenplay-page .unbroken-cut::after {
+  content: "\200B";
 }
 
 .screenplay-page > :first-child {

@@ -21,6 +21,10 @@
     "special": "Special",
     "shot": "Shot"
   },
+  "missingFont": {
+    "message": "This computer does not have {{missing}}, so the page is shown in {{shown}}. The screenplay still uses {{missing}}.",
+    "close": "Close"
+  },
   "screenplay": {
     "untitled": "Untitled screenplay",
     "text": "Screenplay content"

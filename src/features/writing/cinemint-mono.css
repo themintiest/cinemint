@@ -1,0 +1,29 @@
+/* The font that comes with the app. The license ships beside it: see `resources`
+   in src-tauri/tauri.conf.json. */
+@font-face {
+  font-family: "Cinemint Mono";
+  src: url("../../../assets/fonts/cinemint-mono/CinemintMono-Regular.ttf");
+  font-weight: normal;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Cinemint Mono";
+  src: url("../../../assets/fonts/cinemint-mono/CinemintMono-Italic.ttf");
+  font-weight: normal;
+  font-style: italic;
+}
+
+@font-face {
+  font-family: "Cinemint Mono";
+  src: url("../../../assets/fonts/cinemint-mono/CinemintMono-Bold.ttf");
+  font-weight: bold;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Cinemint Mono";
+  src: url("../../../assets/fonts/cinemint-mono/CinemintMono-BoldItalic.ttf");
+  font-weight: bold;
+  font-style: italic;
+}

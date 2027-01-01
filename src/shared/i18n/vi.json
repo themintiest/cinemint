@@ -21,6 +21,10 @@
     "special": "Special",
     "shot": "Shot"
   },
+  "missingFont": {
+    "message": "Máy này không có phông {{missing}}, nên trang viết hiện bằng {{shown}}. Kịch bản vẫn ghi phông {{missing}}.",
+    "close": "Đóng"
+  },
   "screenplay": {
     "untitled": "Kịch bản chưa đặt tên",
     "text": "Nội dung kịch bản"
