@@ -24,7 +24,8 @@ export const pressEnter: Command = (state, dispatch, view) => {
     return true;
   }
 
-  tr.deleteSelection();
+  // `deleteSelection` could remove the first line with its page break.
+  tr.delete(tr.selection.from, tr.selection.to);
   const [line] = selectedElementNodes(tr.selection);
   if (!line) return false;
 
@@ -51,18 +52,17 @@ export const pressEnter: Command = (state, dispatch, view) => {
 };
 
 /**
- * Deletes a selection that leaves text in two lines, without joining them: the
- * line that Enter would start is already there. Joining and splitting again
- * would give it a new ID and type, and a Scene Heading would lose its scene.
+ * Deletes a selection that leaves text in its last line, without joining the
+ * lines: the line that Enter would start is already there. Joining and
+ * splitting again would change IDs and types, and a scene or a page break could
+ * disappear.
  */
 function deleteBetweenLines(tr: Transaction): boolean {
   const { $from, $to, from, to } = tr.selection;
-  const isJoinOfTexts =
-    !$from.sameParent($to) &&
-    $from.parentOffset > 0 &&
-    $to.parentOffset < $to.parent.content.size;
+  if ($from.sameParent($to) || to === $to.end()) return false;
+
   const last = elementNodes(tr.doc, from, to).at(-1);
-  if (!isJoinOfTexts || !last) return false;
+  if (!last) return false;
 
   // From the end, so that the earlier positions stay valid.
   tr.delete(last.position + 1, to);
@@ -103,7 +103,9 @@ export const pressTab: Command = (state, dispatch, view) => {
 export const pressShiftEnter: Command = (state, dispatch, view) => {
   if (view?.composing) return false;
 
-  const tr = state.tr.deleteSelection();
+  const tr = state.tr;
+  // With only a cursor, this would still change the formatting of the break.
+  if (!tr.selection.empty) tr.deleteSelection();
   const [line] = selectedElementNodes(tr.selection);
   if (!line) return false;
 

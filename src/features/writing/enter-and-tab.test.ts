@@ -241,6 +241,24 @@ describe("other values of an element", () => {
   });
 });
 
+test("a line break has the formatting that typing there would have", () => {
+  const start = open(
+    [
+      {
+        id: "1",
+        type: "action",
+        content: [{ text: "đậm", marks: ["bold"] }, { text: "thường" }],
+      },
+    ],
+    [0, 3],
+  );
+  const { state } = press(start, "Shift-Enter");
+  expect(read(state.apply(state.tr.insertText("x")))[0]?.content).toEqual([
+    { text: "đậm\nx", marks: ["bold"] },
+    { text: "thường" },
+  ]);
+});
+
 describe("with text selected", () => {
   const lines = [
     element("1", "action", "một hai"),
@@ -286,11 +304,31 @@ describe("with text selected", () => {
     },
   );
 
-  test("Enter from the start of a line into a Scene Heading keeps its ID", () => {
-    const scene = [lines[0]!, element("2", "sceneHeading", "ba bếp")];
-    expect(press(open(scene, [0, 0], [1, 3]), "Enter").elements).toEqual([
-      element(NEW_ID, "action"),
-      element("2", "sceneHeading", "bếp"),
+  test.each(["một hai", ""])(
+    "Enter from the start of a line only empties it: %j",
+    (text) => {
+      const values = { pageBreakBefore: true };
+      const scene = [
+        element("1", "action", text, values),
+        element("2", "sceneHeading", "ba bếp"),
+      ];
+      const { state, elements } = press(open(scene, [0, 0], [1, 3]), "Enter");
+      expect(elements).toEqual([
+        element("1", "action", "", values),
+        element("2", "sceneHeading", "bếp"),
+      ]);
+      expect(cursor(state)).toMatchObject({ id: "2", offset: 0 });
+    },
+  );
+
+  test("Enter on a line and the empty one below keeps the first", () => {
+    const values = { pageBreakBefore: true };
+    const scene = [
+      element("1", "dialogue", "một", values),
+      element("2", "shot"),
+    ];
+    expect(press(open(scene, [0, 0], [1, 0]), "Enter").elements).toEqual([
+      element("1", "character", "", values),
     ]);
   });
 
