@@ -1,4 +1,5 @@
 import { Editor } from "@tiptap/core";
+import { history } from "@tiptap/pm/history";
 import { EditorState, TextSelection, type Transaction } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
@@ -11,6 +12,7 @@ import { elementNodes } from "./elements-in-document";
 import { separateSelection } from "./own-step";
 import { pastePlainText } from "./paste-plain-text";
 import { redo, stepsToUndo, undo } from "./undo-redo";
+import { uniqueElementIds } from "./unique-element-ids";
 
 const { schema, extensionManager } = new Editor({
   element: null,
@@ -235,7 +237,11 @@ describe("a paste while an input method is composing", () => {
   function composeWord() {
     const plugin = pastePlainText();
     const view = {
-      state: open(scene, [0, 5]),
+      state: EditorState.create({
+        doc: schema.nodeFromJSON(toEditorContent(scene)),
+        selection: open(scene, [0, 5]).selection,
+        plugins: [history({ newGroupDelay: 500 }), uniqueElementIds(), plugin],
+      }),
       composing: true,
       isDestroyed: false,
       dispatch: (tr: Transaction) => {
@@ -306,13 +312,53 @@ describe("a paste while an input method is composing", () => {
     expect(stepsToUndo(view.state)).toBe(3);
   });
 
-  test("does not follow the cursor to another line", () => {
+  test("goes in behind the word, whatever follows it", () => {
+    const { view, paste } = composeWord();
+    const write = (text: string, from: number, to: number, isWord: boolean) => {
+      const tr = view.state.tr.insertText(text, from, to);
+      view.dispatch(isWord ? tr.setMeta("composition", 1) : tr);
+    };
+    paste(" x");
+    paste("y");
+    // The word goes on after the paste was asked for.
+    write("iếng", 2, 6, true);
+    write("s", 6, 6, true);
+    view.composing = false;
+    write("!", 7, 7, false);
+    const line = view.state.selection.head;
+    view.dispatch(view.state.tr.split(line));
+    write("z", line + 2, line + 2, false);
+    vi.runAllTimers();
+    expect(read(view.state).map(({ content }) => content[0]?.text)).toEqual([
+      "tiếngs xy!",
+      "z",
+      undefined,
+    ]);
+    // The cursor stays where the writer went on.
+    expect(view.state.selection.$head.parent.textContent).toBe("z");
+  });
+
+  test("leaves text alone that is selected by then", () => {
     const { view, paste } = composeWord();
     paste(" x");
-    view.state = open(scene, [1, 0]);
+    const { tr, doc } = view.state;
+    view.dispatch(tr.setSelection(TextSelection.create(doc, 1, 4)));
     view.composing = false;
     vi.runAllTimers();
-    expect(read(view.state)).toEqual(scene);
+    expect(read(view.state)).toEqual([
+      element("1", "dialogue", "tieng x"),
+      scene[1],
+    ]);
+    expect(view.state.selection.toJSON()).toMatchObject({ anchor: 1, head: 4 });
+  });
+
+  test("is gone when its place is deleted", () => {
+    const { view, paste } = composeWord();
+    paste(" x");
+    view.dispatch(view.state.tr.delete(0, 7));
+    view.composing = false;
+    vi.runAllTimers();
+    expect(read(view.state)).toEqual([scene[1]]);
   });
 });
 

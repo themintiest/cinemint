@@ -148,8 +148,9 @@ export function ignoreKeyOfComposition(): Plugin {
   return new Plugin({
     props: {
       handleDOMEvents: {
-        compositionend() {
-          endedAt = Date.now();
+        compositionend(_view, event) {
+          // With text left, the key that follows is meant for the line itself.
+          if (!event.data) endedAt = Date.now();
           return false;
         },
       },

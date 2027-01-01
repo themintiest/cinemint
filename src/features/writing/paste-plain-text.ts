@@ -1,5 +1,10 @@
 import { Fragment, type Mark, Slice } from "@tiptap/pm/model";
-import { type Command, Plugin, TextSelection } from "@tiptap/pm/state";
+import {
+  type Command,
+  Plugin,
+  PluginKey,
+  TextSelection,
+} from "@tiptap/pm/state";
 import { ReplaceStep } from "@tiptap/pm/transform";
 import type { EditorView } from "@tiptap/pm/view";
 
@@ -21,17 +26,23 @@ export function marksForTyping({
 }
 
 /**
- * Puts text in place of the selection. The first line joins the element there,
- * and each later line becomes a new element of the same type.
+ * Puts text in place of the selection, or in another place, where the cursor
+ * does not follow it. The first line joins the element there, and each later
+ * line becomes a new element of the same type.
  */
-export function insertPlainText(text: string): Command {
+export function insertPlainText(text: string, place?: number): Command {
   return ownStep((state, dispatch) => {
     const lines = pastedLines(text);
     if (lines.length === 0) return false;
 
-    const marks = marksForTyping(state);
-    const { from, to } = state.selection;
-    const tr = joinLines(state.tr, from, to);
+    const { selection } = state;
+    const isAtCursor =
+      place === undefined || (selection.empty && selection.head === place);
+    const marks = isAtCursor
+      ? marksForTyping(state)
+      : state.doc.resolve(place).marks();
+    const from = isAtCursor ? selection.from : place;
+    const tr = isAtCursor ? joinLines(state.tr, from, selection.to) : state.tr;
     const [element] = elementNodes(tr.doc, from, from);
     if (!element) return false;
 
@@ -60,11 +71,17 @@ export function insertPlainText(text: string): Command {
     // Open at both ends: the text around the cursor joins the first and the last.
     const slice = new Slice(Fragment.from(nodes), 1, 1);
     tr.step(new ReplaceStep(from, from, slice));
-    tr.setSelection(TextSelection.create(tr.doc, from + slice.size));
-    dispatch?.(tr.scrollIntoView());
+    if (isAtCursor) {
+      tr.setSelection(TextSelection.create(tr.doc, from + slice.size));
+      tr.scrollIntoView();
+    }
+    dispatch?.(tr.setMeta("uiEvent", "paste"));
     return true;
   });
 }
+
+/** Where a paste waits for the end of a composition, or null. */
+const placeKey = new PluginKey<number | null>("waitingPaste");
 
 /** Safari and some apps describe a copied link only as an address. */
 function plainText(data: DataTransfer | null): string {
@@ -77,42 +94,59 @@ function plainText(data: DataTransfer | null): string {
  */
 export function pastePlainText(): Plugin {
   // A change during a composition could lose its letters, so a paste waits for
-  // the end of the word, in the line where the writer asked for it.
-  let waiting: { texts: string[]; elementId: unknown } | undefined;
-
-  const isWaitingLine = (view: EditorView) => {
-    const { empty, $head } = view.state.selection;
-    return empty && $head.parent.attrs.id === waiting?.elementId;
-  };
+  // the end of the word.
+  let waiting: string[] = [];
 
   // Asks again and again, because a composition can end without an event. Then
   // it waits once more, until the editor has read the last letters.
   const pasteAfterWord = (view: EditorView, wasComposing = true) => {
     setTimeout(() => {
-      if (view.isDestroyed || !waiting) return;
+      if (view.isDestroyed) return;
       if (view.composing || wasComposing) {
         pasteAfterWord(view, view.composing);
         return;
       }
-      const texts = isWaitingLine(view) ? waiting.texts : [];
-      waiting = undefined;
-      for (const text of texts) {
-        insertPlainText(text)(view.state, view.dispatch, view);
+      for (const text of waiting) {
+        const place = placeKey.getState(view.state);
+        if (place == null) break;
+        insertPlainText(text, place)(view.state, view.dispatch, view);
       }
+      waiting = [];
+      view.dispatch(view.state.tr.setMeta(placeKey, null));
     }, AFTER_COMPOSING_MS);
   };
 
-  return new Plugin({
+  return new Plugin<number | null>({
+    key: placeKey,
+    state: {
+      init: () => null,
+      apply(tr, place) {
+        const placed = tr.getMeta(placeKey) as number | null | undefined;
+        if (placed !== undefined) return placed;
+        if (place === null) return null;
+        // Behind the word being composed, but before what follows it. A paste
+        // goes behind the one before.
+        const isBehind =
+          tr.getMeta("composition") !== undefined ||
+          tr.getMeta("uiEvent") === "paste";
+        const { pos, deletedAcross } = tr.mapping.mapResult(
+          place,
+          isBehind ? 1 : -1,
+        );
+        return deletedAcross ? null : pos;
+      },
+    },
     props: {
       handleDOMEvents: {
         paste(view, event) {
           event.preventDefault();
           const text = plainText(event.clipboardData);
-          if (waiting) {
-            waiting.texts.push(text);
+          if (waiting.length > 0) {
+            waiting.push(text);
           } else if (view.composing) {
-            const { $head } = view.state.selection;
-            waiting = { texts: [text], elementId: $head.parent.attrs.id };
+            waiting.push(text);
+            const place = view.state.selection.head;
+            view.dispatch(view.state.tr.setMeta(placeKey, place));
             pasteAfterWord(view);
           } else {
             insertPlainText(text)(view.state, view.dispatch, view);

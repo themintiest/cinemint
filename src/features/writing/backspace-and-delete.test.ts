@@ -307,13 +307,11 @@ describe("the key that ended a composition", () => {
     vi.useRealTimers();
   });
 
-  const endComposition = (page: Page) => {
+  const endComposition = (page: Page, data = "") => {
     for (const plugin of page.state.plugins) {
-      plugin.props.handleDOMEvents?.compositionend?.call(
-        plugin,
-        page.view,
-        {} as CompositionEvent,
-      );
+      plugin.props.handleDOMEvents?.compositionend?.call(plugin, page.view, {
+        data,
+      } as CompositionEvent);
     }
   };
 
@@ -344,6 +342,15 @@ describe("the key that ended a composition", () => {
     const page = new Page([element("1", "dialogue", "ab")], [0, 2]);
     endComposition(page);
     expect(page.press("Backspace")).toBe(false);
+  });
+
+  test("joins lines when the composed word stays", () => {
+    vi.useFakeTimers();
+    const scene = [element("1", "action", "tô"), element("2", "shot", "b")];
+    const page = new Page(scene, [0, 2]);
+    endComposition(page, "tô");
+    page.press("Delete");
+    expect(page.elements).toEqual([element("1", "action", "tôb")]);
   });
 });
 
@@ -378,6 +385,24 @@ describe("a selection over several lines", () => {
         );
       },
       "x",
+    ],
+    [
+      "the emoji panel",
+      (page) => {
+        const event = {
+          inputType: "insertText",
+          data: "🙂",
+          preventDefault: () => undefined,
+        } as unknown as InputEvent;
+        page.state.plugins.some((plugin) =>
+          plugin.props.handleDOMEvents?.beforeinput?.call(
+            plugin,
+            page.view,
+            event,
+          ),
+        );
+      },
+      "🙂",
     ],
   ];
 
