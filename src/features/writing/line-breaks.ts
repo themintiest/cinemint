@@ -24,10 +24,19 @@ const SAFE_WORD =
   /^[([{]*["'“‘«]*(?:[a-zA-Z\d\u00c0-\u024f\u1e00-\u1eff.,:;'’]|[\u0300-\u036f])*(?:[-–]|[.,:;!?…)\]}"'”’»]*)$/;
 
 /**
- * Invisible characters that let a line break even before a word joiner. Text
- * from web pages can bring them.
+ * The characters that let a line break even before a word joiner, apart from
+ * spaces: most are invisible. Text from web pages can bring them.
  */
-const ALWAYS_BREAKS = /^[\u0085\u200b\u2028\u2029]/;
+const ALWAYS_BREAKS = /^[\u0085\u200b\u2028\u2029\u3000]/;
+
+/** Surely drawn one character wide, also in capitals. */
+function isOneWide(letter: string): boolean {
+  return (
+    /^[!-~\u00a1-\u00ac\u00ae-\u024f\u1e00-\u1eff\u2010-\u2014\u2018-\u201d\u2026₫]$/.test(
+      letter.normalize("NFC"),
+    ) && letter.toUpperCase().length === letter.length
+  );
+}
 
 const letters = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
@@ -52,13 +61,14 @@ export function partsToJoin(element: Node, pageStyle: PageStyle): JoinedPart[] {
     if (SAFE_WORD.test(word)) continue;
 
     let count = 0;
+    let isCountSure = true;
     let previous = "";
     let part: JoinedPart | undefined;
     for (const { segment: letter, index: at } of letters.segment(word)) {
       const from = index + at;
       // A word longer than the line is cut here anyway, and the next line must
       // not start with a span.
-      const startsLine = count % columns === 0;
+      const startsLine = isCountSure && count % columns === 0;
       if (!startsLine && !SAFE_WORD.test(previous + letter)) {
         // Everything up to the first visible letter goes into one part.
         if (!part?.isUnbroken) {
@@ -70,6 +80,7 @@ export function partsToJoin(element: Node, pageStyle: PageStyle): JoinedPart[] {
       if (part?.isUnbroken && !ALWAYS_BREAKS.test(letter)) part = undefined;
       previous = letter;
       count += 1;
+      isCountSure &&= isOneWide(letter);
     }
   }
   return parts;

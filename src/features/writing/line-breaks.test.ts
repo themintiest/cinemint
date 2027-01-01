@@ -81,8 +81,8 @@ describe("words that need help", () => {
     ).toBe("Một Lan-|Mai-|Anh hai");
   });
 
-  test.each(["\u200b", "\u2028", "\u2029", "\u0085"])(
-    "the invisible character %j cannot break a word",
+  test.each(["\u200b", "\u2028", "\u2029", "\u0085", "\u3000"])(
+    "%j, which breaks despite a joiner, cannot break a word",
     (invisible) => {
       const parts = (text: string) => {
         const element = elementNodes(docOf("action", { text }))[0]?.node;
@@ -153,6 +153,27 @@ describe("while the writer types", () => {
     expect(startsOf("action")).toEqual(without(57));
     // The "(" takes one place on the first line, and the text starts after it.
     expect(startsOf("parenthetical")).toEqual(without(24, 48, 72));
+  });
+
+  test.each([
+    "\u200b",
+    "\ufeff",
+    "\u200e",
+    "\u00ad",
+    "漢",
+    "★",
+    "🙂",
+    "ß",
+    "b\u0302",
+  ])("after %j the cut is not known, so every part is held", (letter) => {
+    const line = (before: string) => {
+      const start = before + "a".repeat(34 - before.length);
+      return shown(open("dialogue", `x ${start}-${"b".repeat(60)}`));
+    };
+    // The "b" after the hyphen starts the second line.
+    expect(line("")).toEqual([]);
+    expect(line("ế")).toEqual([]);
+    expect(line(letter).at(-1)).toBe("b".repeat(60));
   });
 
   test("another type has lines of another length", () => {
