@@ -17,6 +17,10 @@
   content: "\2060";
 }
 
+.screenplay-page .unbroken {
+  white-space: pre;
+}
+
 .screenplay-page > :first-child {
   margin-top: 0;
 }

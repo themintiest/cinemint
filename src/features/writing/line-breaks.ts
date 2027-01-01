@@ -23,12 +23,20 @@ import { type ElementNode, elementNodes } from "./elements-in-document";
 const SAFE_WORD =
   /^[([{]*["'“‘«]*(?:[a-zA-Z\d\u00c0-\u024f\u1e00-\u1eff.,:;'’]|[\u0300-\u036f])*(?:[-–]|[.,:;!?…)\]}"'”’»]*)$/;
 
+/**
+ * Invisible characters that let a line break even before a word joiner. Text
+ * from web pages can bring them.
+ */
+const ALWAYS_BREAKS = /^[\u0085\u200b\u2028\u2029]/;
+
 const letters = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
 /** A part of a word that must stay with the letter before it. */
 export interface JoinedPart {
   from: number;
   to: number;
+  /** The joiner is not enough: no line may break inside this part. */
+  isUnbroken: boolean;
 }
 
 /** The parts of an element that need help, as offsets in its text. */
@@ -52,10 +60,14 @@ export function partsToJoin(element: Node, pageStyle: PageStyle): JoinedPart[] {
       // not start with a span.
       const startsLine = count % columns === 0;
       if (!startsLine && !SAFE_WORD.test(previous + letter)) {
-        part = { from, to: from };
-        parts.push(part);
+        // Everything up to the first visible letter goes into one part.
+        if (!part?.isUnbroken) {
+          part = { from, to: from, isUnbroken: ALWAYS_BREAKS.test(letter) };
+          parts.push(part);
+        }
       }
       if (part) part.to = from + letter.length;
+      if (part?.isUnbroken && !ALWAYS_BREAKS.test(letter)) part = undefined;
       previous = letter;
       count += 1;
     }
@@ -107,11 +119,11 @@ const AFTER_COMPOSING_MS = 50;
 export function lineBreaks(pageStyle: PageStyle): Plugin<LineBreaksState> {
   const marksIn = (elements: ElementNode[]) =>
     elements.flatMap(({ node, position }) =>
-      partsToJoin(node, pageStyle).map(({ from, to }) =>
+      partsToJoin(node, pageStyle).map(({ from, to, isUnbroken }) =>
         Decoration.inline(
           position + 1 + from,
           position + 1 + to,
-          { class: "joined" },
+          { class: isUnbroken ? "joined unbroken" : "joined" },
           // A composing input method types on inside the span.
           { inclusiveEnd: true },
         ),

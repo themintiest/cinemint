@@ -81,6 +81,30 @@ describe("words that need help", () => {
     ).toBe("Một Lan-|Mai-|Anh hai");
   });
 
+  test.each(["\u200b", "\u2028", "\u2029", "\u0085"])(
+    "the invisible character %j cannot break a word",
+    (invisible) => {
+      const parts = (text: string) => {
+        const element = elementNodes(docOf("action", { text }))[0]?.node;
+        if (!element) throw new Error("no element");
+        return partsToJoin(element, DEFAULT_PAGE_STYLE).map(
+          ({ from, to, isUnbroken }) => [
+            element.textContent.slice(from, to),
+            isUnbroken,
+          ],
+        );
+      };
+      // Only up to the next letter, so that a long word can still be cut.
+      expect(parts(`x bbb${invisible}cccc`)).toEqual([[`${invisible}c`, true]]);
+      expect(parts(`x b${invisible}${invisible}c-d`)).toEqual([
+        [`${invisible}${invisible}c`, true],
+        ["d", false],
+      ]);
+      // At the end of a word a space follows, where a line may break.
+      expect(parts(`x bbb${invisible} c`)).toEqual([[invisible, true]]);
+    },
+  );
+
   test("no part starts with a word, where a line could start", () => {
     for (const text of ["-a -b —c", "漢 字", "a\n-b\n\n—", "(-a) \u202f-a"]) {
       expect(joined({ text })).not.toMatch(/(?:^|[ \n])\|/);
