@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod commands;
+mod settings;
 mod text_file;
 
 fn main() {
@@ -13,6 +14,8 @@ fn main() {
             commands::is_same_file,
             commands::read_text_file,
             commands::write_text_file,
+            settings::read_settings,
+            settings::write_settings,
         ])
         .run(tauri::generate_context!())
         .expect("the app could not start");

@@ -41,5 +41,8 @@ jobs:
         with:
           tool: cargo-deny@0.22.3
 
+      # The engines that some tests run in.
+      - run: pnpm test:browsers
+
       # Every check belongs in this command, so that it also runs locally.
       - run: pnpm check

@@ -8,7 +8,8 @@ import { TEXT_FIELD } from "../../shared/text-field";
 /**
  * Keys that work in the whole window, for example after a click beside the
  * page, except in another text field, which has its own keys. An open menu or
- * dialog covers the page, so the keys do nothing there.
+ * dialog covers the page, so the keys do nothing there. Nor do they while the
+ * page is read-only, when the focus can be outside the dialog.
  */
 export function windowKeys(commands: Readonly<Record<string, Command>>) {
   const handleKeyDown = exactKeys(
@@ -29,7 +30,8 @@ export function windowKeys(commands: Readonly<Record<string, Command>>) {
         // The page is a text field too: the editor has handled its keys.
         if (isIn(TEXT_FIELD)) return;
         // Ignored, not left alone: the webview would send its own undo.
-        const handle = isIn(POPUP) ? ignoreKey : handleKeyDown;
+        const handle =
+          isIn(POPUP) || !view.editable ? ignoreKey : handleKeyDown;
         if (handle(view, event)) event.preventDefault();
       };
       window?.addEventListener("keydown", onKeyDown);
@@ -65,6 +67,7 @@ function takeKey(command: Command): Command {
 
 /** Runs a command with the focus on the page, without which it cannot scroll. */
 export function runInEditor(command: Command, view: EditorView): void {
+  if (!view.editable) return;
   if (!view.hasFocus()) view.focus();
   command(view.state, view.dispatch, view);
 }

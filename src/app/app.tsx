@@ -11,13 +11,16 @@ import {
   SaveStatusLabel,
   useDocumentFile,
 } from "../features/document-file";
+import { SettingsButton, SettingsDialog } from "../features/settings";
 import {
   ElementTypeMenu,
   MissingFontNotice,
   readContent,
+  returnToPage,
   ScreenplayPage,
   UndoRedoButtons,
   useContent,
+  useDialogOverPage,
   useFontIsMissing,
   useScreenplayEditor,
 } from "../features/writing";
@@ -27,7 +30,7 @@ import { type FileCommand, FileMenu } from "./file-menu";
 import { SideBar } from "./side-bar";
 import { listenForShortcuts } from "./window-shortcuts";
 
-export function App({ documentFile, setWindowTitle }: AppServices) {
+export function App({ documentFile, setWindowTitle, settings }: AppServices) {
   const { t } = useTranslation();
   const { file, pageStyle, problem } = useDocumentFile(documentFile);
   const title = t("window.title", {
@@ -52,16 +55,20 @@ export function App({ documentFile, setWindowTitle }: AppServices) {
   };
   /** For a button that disappears or a menu that closes. */
   const clickFileCommand = (command: FileCommand) => {
-    editor?.view.focus();
+    if (editor) returnToPage(editor);
     runFileCommand(command);
   };
-  const onShortcut = useEffectEvent(runFileCommand);
+  const settingsDialog = useDialogOverPage(editor);
+  const onShortcut = useEffectEvent((command: FileCommand | "settings") => {
+    if (command === "settings") settingsDialog.open();
+    else runFileCommand(command);
+  });
   useEffect(
     () =>
       listenForShortcuts(
         window,
         KEYBOARD_PLATFORM,
-        ["save", "saveAs"],
+        ["save", "saveAs", "settings"],
         (command) => onShortcut(command),
       ),
     [],
@@ -71,6 +78,7 @@ export function App({ documentFile, setWindowTitle }: AppServices) {
     <div className="flex h-screen">
       <SideBar>
         <FileMenu onCommand={clickFileCommand} />
+        <SettingsButton trigger={settingsDialog.trigger} />
       </SideBar>
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="grid h-[53px] shrink-0 grid-cols-[1fr_auto_1fr] items-center bg-chrome px-3">
@@ -91,7 +99,7 @@ export function App({ documentFile, setWindowTitle }: AppServices) {
         {problem && (
           <SaveProblemNotice
             onClose={() => {
-              editor?.view.focus();
+              if (editor) returnToPage(editor);
               documentFile.closeProblem();
             }}
             onSaveAs={() => clickFileCommand("saveAs")}
@@ -113,6 +121,11 @@ export function App({ documentFile, setWindowTitle }: AppServices) {
           />
         </main>
       </div>
+      <SettingsDialog
+        isOpen={settingsDialog.isOpen}
+        onClose={settingsDialog.close}
+        settings={settings}
+      />
     </div>
   );
 }

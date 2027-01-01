@@ -31,6 +31,7 @@
     "undo": "Hoàn tác",
     "redo": "Làm lại"
   },
+  "languageName": "Tiếng Việt",
   "missingFont": {
     "message": "Máy này không có phông {{missing}} nên kịch bản đang hiển thị bằng {{shown}}. Phông lưu trong file vẫn là {{missing}}.",
     "close": "Đóng"
@@ -51,6 +52,13 @@
   "screenplay": {
     "untitled": "Kịch bản chưa đặt tên",
     "text": "Nội dung kịch bản"
+  },
+  "settings": {
+    "open": "Cài đặt",
+    "title": "Cài đặt",
+    "close": "Đóng",
+    "language": "Ngôn ngữ",
+    "notStored": "Không lưu được thay đổi này. Nó chỉ có tác dụng đến khi đóng ứng dụng."
   },
   "shortcut": {
     "windows": "Ctrl+{{key}}",

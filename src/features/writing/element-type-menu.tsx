@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { ELEMENT_TYPES, type ElementType } from "../../core/element-types";
 import { KEYBOARD_PLATFORM } from "../../shared/keyboard";
 import { ShortcutLabel } from "../../shared/ui/shortcut-label";
+import { returnToPage } from "./leave-page";
 import { selectedElementType, setElementType } from "./set-element-type";
 import { typeShortcut } from "./type-shortcuts";
 
@@ -20,8 +21,9 @@ export function ElementTypeMenu({ editor }: { editor: Editor }) {
   });
 
   const choose = (type: ElementType) => {
-    hasChosen.current = true;
     const { state, view } = editor;
+    if (!view.editable) return;
+    hasChosen.current = true;
     setElementType(type)(state, view.dispatch, view);
   };
 
@@ -53,9 +55,7 @@ export function ElementTypeMenu({ editor }: { editor: Editor }) {
             finalFocus={() => {
               // A click on the page closes the menu and already has the focus.
               if (!hasChosen.current) return !editor.view.hasFocus();
-              // The writer goes on typing. Focusing the element alone would
-              // leave the cursor of the webview elsewhere than the selection.
-              editor.view.focus();
+              returnToPage(editor);
               return false;
             }}
           >

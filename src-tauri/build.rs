@@ -4,7 +4,9 @@ fn main() {
     let commands = tauri_build::AppManifest::new().commands(&[
         "choose_save_path",
         "is_same_file",
+        "read_settings",
         "read_text_file",
+        "write_settings",
         "write_text_file",
     ]);
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(commands))

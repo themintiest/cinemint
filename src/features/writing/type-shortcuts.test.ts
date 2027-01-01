@@ -57,6 +57,7 @@ function press(
   const view = {
     state,
     composing,
+    editable: true,
     hasFocus: () => true,
     dispatch: (tr: Transaction) => (next = next.apply(tr)),
   } as unknown as EditorView;

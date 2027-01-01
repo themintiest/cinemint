@@ -7,7 +7,9 @@
     "core:window:allow-set-title",
     "allow-choose-save-path",
     "allow-is-same-file",
+    "allow-read-settings",
     "allow-read-text-file",
+    "allow-write-settings",
     "allow-write-text-file"
   ]
 }

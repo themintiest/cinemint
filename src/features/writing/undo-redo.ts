@@ -128,7 +128,7 @@ export function undoRedoKeys(platform: KeyboardPlatform): Plugin {
  * not work: the editor can take it back a moment later.
  */
 export function runOutsideEditor(command: Command, view: EditorView): void {
-  if (!command(view.state, view.dispatch, view)) return;
+  if (!view.editable || !command(view.state, view.dispatch, view)) return;
   // Without the focus, the editor leaves the caret of the webview where it was.
   // The writer would come back to it there, while the keys change another line.
   view.dom.ownerDocument.getSelection()?.removeAllRanges();

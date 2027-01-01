@@ -3,6 +3,8 @@ import { X } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { returnToPage } from "./leave-page";
+
 interface MissingFontNoticeProps {
   editor: Editor | null;
   missingFont: string;
@@ -30,7 +32,7 @@ export function MissingFontNotice({
         onClick={() => {
           setIsOpen(false);
           // The button disappears, and the writer goes on typing.
-          editor?.view.focus();
+          if (editor) returnToPage(editor);
         }}
         type="button"
       >

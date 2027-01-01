@@ -31,6 +31,7 @@
     "undo": "Undo",
     "redo": "Redo"
   },
+  "languageName": "English",
   "missingFont": {
     "message": "This computer does not have {{missing}}, so the screenplay is shown in {{shown}}. The font saved in the file is still {{missing}}.",
     "close": "Close"
@@ -51,6 +52,13 @@
   "screenplay": {
     "untitled": "Untitled screenplay",
     "text": "Screenplay content"
+  },
+  "settings": {
+    "open": "Settings",
+    "title": "Settings",
+    "close": "Close",
+    "language": "Language",
+    "notStored": "This change could not be saved. It applies until you close the app."
   },
   "shortcut": {
     "windows": "Ctrl+{{key}}",
