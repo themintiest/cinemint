@@ -8,6 +8,7 @@ import {
   useState,
 } from "react";
 
+import { AFTER_COMPOSING_MS } from "./composition";
 import { finishWord, leavePage } from "./leave-page";
 
 export interface DialogOverPage {
@@ -30,16 +31,28 @@ export function useDialogOverPage(editor: Editor | null): DialogOverPage {
   /** Where the focus was when a press interrupted a word. */
   const pressed = useRef<{ origin: Element | null }>(null);
 
+  // The editor reads a word only some time after its end, and a shortcut can
+  // come before that.
+  const wordEndedAt = useRef(-Infinity);
+  useEffect(() => {
+    const onEnd = () => {
+      wordEndedAt.current = performance.now();
+    };
+    window.addEventListener("compositionend", onEnd, { capture: true });
+    return () =>
+      window.removeEventListener("compositionend", onEnd, { capture: true });
+  }, []);
+
   const start = useCallback(
     (press: { origin: Element | null } | null) => {
       if (isBusy.current) return;
       isBusy.current = true;
       origin.current = press ? press.origin : document.activeElement;
+      const hasJustEnded =
+        performance.now() - wordEndedAt.current < AFTER_COMPOSING_MS;
       if (!editor) setIsOpen(true);
       else {
-        void finishWord(editor.view, press !== null).then(() =>
-          setIsOpen(true),
-        );
+        void finishWord(editor.view, hasJustEnded).then(() => setIsOpen(true));
       }
     },
     [editor],

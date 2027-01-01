@@ -13,9 +13,9 @@ const EDITS = ["beforeinput", "cut", "drop", "paste"];
  */
 export async function finishWord(
   view: { readonly composing: boolean },
-  wasComposing: boolean,
+  hasJustEnded: boolean,
 ): Promise<void> {
-  let isWriting = wasComposing || view.composing;
+  let isWriting = hasJustEnded || view.composing;
   while (isWriting) {
     isWriting = view.composing;
     await new Promise((resolve) => setTimeout(resolve, AFTER_COMPOSING_MS));

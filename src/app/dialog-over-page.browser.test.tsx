@@ -325,3 +325,43 @@ test("Enter held on Close of a failed save does not reach the page", async () =>
   expect(text()).toBe(TEXT);
   expect(selected()).toBe("rơi");
 });
+
+// An input method can end its word because Ctrl or Cmd is pressed.
+test.runIf(server.browser === "chromium")(
+  "the shortcut right after a composed word keeps the whole word",
+  async () => {
+    await type(" ");
+    await cdp().send("Input.imeSetComposition", {
+      text: "Viê",
+      selectionStart: 3,
+      selectionEnd: 3,
+    });
+    let wasEditable = false;
+    pageElement().addEventListener(
+      "compositionend",
+      () => {
+        // The editor takes up to 20 ms to read the word.
+        setTimeout(() => {
+          wasEditable = pageElement().isContentEditable;
+        }, 30);
+        pageElement().dispatchEvent(
+          new KeyboardEvent("keydown", {
+            bubbles: true,
+            cancelable: true,
+            ctrlKey: MODIFIER === "Control",
+            key: ",",
+            metaKey: MODIFIER === "Meta",
+          }),
+        );
+      },
+      { once: true },
+    );
+    await cdp().send("Input.insertText", { text: "Việt" });
+    await expect.element(dialog).toBeVisible();
+    expect(wasEditable).toBe(true);
+    await type("{Escape}");
+    await expect.element(screenplay).toHaveFocus();
+    await type("X");
+    await expect.poll(text).toBe(`${TEXT} ViệtX`);
+  },
+);
