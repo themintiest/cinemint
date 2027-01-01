@@ -25,9 +25,10 @@ mod tests {
         );
     }
 
-    // Every source must be the app itself or Tauri's IPC. The editor needs no
-    // exception for styles: it sets them through the CSSOM, which the policy
-    // does not restrict, and Tiptap's own <style> tag is off.
+    // Every source must be the app itself or Tauri's IPC. The one exception is
+    // the style attribute: the editor reads it in pasted HTML, where it may say
+    // to keep repeated spaces. Style tags stay blocked: the editor sets its own
+    // styles through the CSSOM, and Tiptap's <style> tag is off.
     #[test]
     fn content_security_policy_allows_nothing_from_outside() {
         let context: tauri::Context<tauri::Wry> = tauri::generate_context!(test = true);
@@ -42,9 +43,14 @@ mod tests {
                 "{directive} must be 'none'"
             );
         }
+        assert!(
+            policy["style-src-attr"].contains("'unsafe-inline'"),
+            "pasted text loses repeated spaces"
+        );
         for (directive, sources) in policy {
             let allowed: &[&str] = match directive.as_str() {
                 "connect-src" => &["ipc:", "http://ipc.localhost"],
+                "style-src-attr" => &["'unsafe-inline'"],
                 _ => &["'self'", "'none'"],
             };
             for source in Vec::<String>::from(sources) {
