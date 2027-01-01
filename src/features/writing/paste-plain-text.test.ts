@@ -154,7 +154,8 @@ test("a Parenthetical drops parentheses around a whole line", () => {
   expect(paste(withText, "(khẽ)").elements).toEqual([
     element("1", "parenthetical", "nói (khẽ)"),
   ]);
-  expect(paste(empty, "()").elements).toEqual([element("1", "parenthetical")]);
+  // Nothing is left to paste, so there is no step to undo either.
+  expect(paste(empty, "()").state).toBe(empty);
 });
 
 describe("with text selected", () => {

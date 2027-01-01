@@ -53,6 +53,8 @@ export function insertPlainText(text: string): Command {
 
     // Open at both ends: the text around the cursor joins the first and the last.
     const slice = new Slice(Fragment.from(nodes), 1, 1);
+    // Parentheses alone leave nothing to paste into a Parenthetical.
+    if (slice.size === 0 && state.selection.empty) return false;
     tr.step(new ReplaceStep(from, from, slice));
     tr.setSelection(TextSelection.create(tr.doc, from + slice.size));
     dispatch?.(tr.scrollIntoView());

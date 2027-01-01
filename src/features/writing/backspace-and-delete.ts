@@ -1,4 +1,5 @@
 import { baseKeymap } from "@tiptap/pm/commands";
+import { keydownHandler } from "@tiptap/pm/keymap";
 import type { Command, EditorState } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 
@@ -93,18 +94,25 @@ export const baseKeys: Readonly<Record<string, Command>> = Object.fromEntries(
   }),
 );
 
+/** Every key that works as Backspace, on an empty Dialogue line only. */
+const ignoreOnEmptyDialogue = keydownHandler(
+  Object.fromEntries(
+    Object.entries(baseKeys)
+      .filter(([, command]) => command === pressBackspace)
+      .map(([key]) => [
+        key,
+        (state, _dispatch, view) => !view?.composing && isEmptyDialogue(state),
+      ]),
+  ),
+);
+
 /**
  * Stops a Backspace that is held down at an empty Dialogue line. The press began
  * before the line was empty, so it must not change the type.
  */
 export function stopHeldBackspace(
   view: EditorView,
-  { key, repeat }: KeyboardEvent,
+  event: KeyboardEvent,
 ): boolean {
-  return (
-    key === "Backspace" &&
-    repeat &&
-    !view.composing &&
-    isEmptyDialogue(view.state)
-  );
+  return event.repeat && ignoreOnEmptyDialogue(view, event);
 }

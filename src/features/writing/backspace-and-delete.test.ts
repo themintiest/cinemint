@@ -1,7 +1,7 @@
 import { Editor } from "@tiptap/core";
 import { EditorState, TextSelection, type Transaction } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 
 import { ELEMENT_TYPES, type ElementType } from "../../core/element-types";
 import type { ScreenplayElement } from "../../core/screenplay";
@@ -174,6 +174,28 @@ test("at the edges of the screenplay and inside a text nothing is joined", () =>
     expect(page.press(key)).toBe(handled);
     expect(page.elements).toEqual(lines);
     expect(stepsToUndo(page.state)).toBe(0);
+  }
+});
+
+// Ctrl+H is a Backspace only on macOS, so the keymap of that system is loaded.
+test("on macOS, a held Ctrl+H stops at an empty Dialogue line", async () => {
+  vi.resetModules();
+  vi.doMock(import("@tiptap/pm/commands"), async (load) => {
+    const commands = await load();
+    return { ...commands, baseKeymap: commands.macBaseKeymap };
+  });
+  try {
+    const mac = await import("./backspace-and-delete");
+    expect(mac.baseKeys["Ctrl-h"]).toBe(mac.pressBackspace);
+    const { view } = new Page([element("1", "dialogue")], [0, 0]);
+    const event = { key: "h", ctrlKey: true } as KeyboardEvent;
+    expect(mac.stopHeldBackspace(view, { ...event, repeat: true })).toBe(true);
+    expect(mac.stopHeldBackspace(view, { ...event, repeat: false })).toBe(
+      false,
+    );
+  } finally {
+    vi.doUnmock("@tiptap/pm/commands");
+    vi.resetModules();
   }
 });
 
