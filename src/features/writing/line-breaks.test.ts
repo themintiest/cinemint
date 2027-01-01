@@ -9,7 +9,7 @@ import type { TextRun } from "../../core/screenplay";
 import { toEditorContent } from "./conversion";
 import { editorExtensions } from "./editor-extensions";
 import { elementNodes } from "./elements-in-document";
-import { lineBreaks, wordsToMark } from "./line-breaks";
+import { lineBreaks, partsToJoin } from "./line-breaks";
 import { setElementType } from "./set-element-type";
 
 const schema = getSchema(editorExtensions);
@@ -18,15 +18,15 @@ function docOf(type: ElementType, ...content: TextRun[]) {
   return schema.nodeFromJSON(toEditorContent([{ id: "1", type, content }]));
 }
 
-/** The marked parts as text, each with its classes after "unbroken". */
-function marked(type: ElementType, ...content: TextRun[]): string[] {
-  const element = elementNodes(docOf(type, ...content))[0]?.node;
+/** The text with "|" before each part that is held to the letter before it. */
+function joined(...content: TextRun[]): string {
+  const element = elementNodes(docOf("action", ...content))[0]?.node;
   if (!element) throw new Error("no element");
-  return wordsToMark(element, DEFAULT_PAGE_STYLE).map(
-    ({ from, to, className }) =>
-      element.textContent.slice(from, to) +
-      className.replace("unbroken", "").replaceAll(" unbroken-", " +"),
-  );
+  let text = element.textContent;
+  for (const { from } of partsToJoin(element, DEFAULT_PAGE_STYLE).reverse()) {
+    text = `${text.slice(0, from)}|${text.slice(from)}`;
+  }
+  return text;
 }
 
 describe("words that need help", () => {
@@ -37,105 +37,53 @@ describe("words that need help", () => {
     "chờ… đã.",
     "10:30, 1.5",
     "Đường về Huế".normalize("NFD"),
+    "a".repeat(200),
     // Nothing comes before or after the dash, so nothing can break.
     "nội – đêm - mưa",
   ])("%j has none", (text) => {
-    expect(marked("action", { text })).toEqual([]);
+    expect(joined({ text })).toBe(text);
   });
 
   test.each([
-    "Lan-Mai",
-    "-Đi",
-    "chậm—rãi",
-    "đi…rồi",
-    "sao?không",
-    "và/hoặc",
-    "a|b",
-    "ngoan\u00adngoãn",
-    "Coca-Cola®",
-    "và-♥-rồi",
-    "Lan-Mai🙂",
-    "漢-字",
-    "ＡＢ",
-  ])("%j stays in one piece", (text) => {
-    expect(marked("action", { text: `Một ${text} hai` })).toEqual([text]);
+    ["Lan-Mai", "Lan-|Mai"],
+    ["-Đi", "-|Đi"],
+    ["chậm—rãi", "chậm|—|rãi"],
+    ["đi…rồi", "đi…|rồi"],
+    ["sao?không", "sao?|không"],
+    ["và/hoặc", "và|/|hoặc"],
+    ["a|b", "a|||b"],
+    ["Coca-Cola®", "Coca-|Cola|®"],
+    ["漢字", "漢|字"],
+    ["ＡＢ", "Ａ|Ｂ"],
+    ["🇻🇳🙂", "🇻🇳|🙂"],
+    ["1️⃣-a", "1️⃣|-|a"],
+  ])("%j is held together as %j", (text, expected) => {
+    expect(joined({ text: `Một ${text} hai` })).toBe(`Một ${expected} hai`);
+  });
+
+  test("a letter keeps its accents", () => {
+    const text = "ế-ế-b\u0302".normalize("NFD");
+    expect(
+      joined({ text })
+        .split("|")
+        .map((part) => part.normalize()),
+    ).toEqual(["ế-", "ế-", "b\u0302"]);
   });
 
   test("formatting inside a word does not let it break", () => {
     expect(
-      marked(
-        "action",
+      joined(
         { text: "Một Lan-" },
         { text: "Mai", marks: ["bold"] },
         { text: "-Anh hai" },
       ),
-    ).toEqual(["Lan-", "Mai +joined", "-Anh +joined"]);
+    ).toBe("Một Lan-|Mai-|Anh hai");
   });
 
-  test("a word longer than the line is cut where the line is full", () => {
-    const text = "a".repeat(80);
-    expect(marked("dialogue", { text: `x ${text}` })).toEqual([
-      `${"a".repeat(35)} +cut`,
-      `${"a".repeat(35)} +cut`,
-      "a".repeat(10),
-    ]);
-  });
-
-  test("a cut inside formatting is only at the end of the line", () => {
-    expect(
-      marked(
-        "dialogue",
-        { text: "a".repeat(20) },
-        { text: "b".repeat(20), marks: ["italic"] },
-      ),
-    ).toEqual(["a".repeat(20), `${"b".repeat(15)} +joined +cut`, "bbbbb"]);
-  });
-
-  test("the parentheses of a Parenthetical count", () => {
-    const text = "a".repeat(23);
-    expect(marked("parenthetical", { text })).toEqual([]);
-    // With 24 letters the line is full, and the ")" goes on alone.
-    expect(marked("parenthetical", { text: `${text}a` })).toEqual([
-      `${text}a +cut`,
-    ]);
-  });
-
-  test.each([
-    "漢",
-    "か",
-    "한",
-    "Ａ",
-    "！",
-    "、",
-    "🙂",
-    "🇻🇳",
-    "❤️",
-    "★",
-    "✓",
-    "→",
-    "1️⃣",
-    "#️⃣",
-    "©️",
-  ])(
-    "a long row of %s is left to the webview, because it may be too wide",
-    (letter) => {
-      // Fewer letters than the count, and still too wide for the line.
-      expect(marked("dialogue", { text: letter.repeat(30) })).toEqual([]);
-      expect(marked("dialogue", { text: letter.repeat(80) })).toEqual([]);
-      // A part that would fit does not stand between parts that do not.
-      expect(
-        marked("dialogue", { text: "a".repeat(40) + letter.repeat(40) }),
-      ).toEqual([]);
-    },
-  );
-
-  test("one wide letter does not let a word break that fits", () => {
-    const text = "xin-chào-các-bạn-nhé-mọi-người🙂";
-    expect(marked("dialogue", { text })).toEqual([text]);
-    expect(marked("dialogue", { text: `${"a-".repeat(20)}🙂` })).toEqual([
-      `${"a-".repeat(17)}a +cut`,
-      "-a-a-🙂",
-    ]);
+  test("no part starts with a word, where a line could start", () => {
+    for (const text of ["-a -b —c", "漢 字", "a\n-b\n\n—", "(-a) \u202f-a"]) {
+      expect(joined({ text })).not.toMatch(/(?:^|[ \n])\|/);
+    }
   });
 });
 
@@ -160,31 +108,48 @@ describe("while the writer types", () => {
     let state = open("action", "Lan Mai");
     expect(shown(state)).toEqual([]);
     state = state.apply(state.tr.insertText("-", 4, 5));
-    expect(shown(state)).toEqual(["Lan-Mai"]);
+    expect(shown(state)).toEqual(["Mai"]);
     state = state.apply(state.tr.insertText(" ", 4, 5));
     expect(shown(state)).toEqual([]);
   });
 
-  test("another type has another length", () => {
-    let state = open("action", "a".repeat(40));
-    expect(shown(state)).toEqual([]);
+  test("a word longer than the line is not held together where it is cut", () => {
+    const startsOf = (type: ElementType) => {
+      const set = plugin.props.decorations?.call(
+        plugin,
+        open(type, `ab ${"-".repeat(80)}`),
+      ) as DecorationSet;
+      return set.find().map(({ from }) => from - 1 - "ab ".length);
+    };
+    const all = Array.from({ length: 79 }, (_, index) => index + 1);
+    const without = (...cuts: number[]) =>
+      all.filter((offset) => !cuts.includes(offset));
+    expect(startsOf("dialogue")).toEqual(without(35, 70));
+    expect(startsOf("action")).toEqual(without(57));
+    // The "(" takes one place on the first line, and the text starts after it.
+    expect(startsOf("parenthetical")).toEqual(without(24, 48, 72));
+  });
+
+  test("another type has lines of another length", () => {
+    let state = open("action", "-".repeat(40));
+    expect(shown(state)).toHaveLength(39);
     setElementType("dialogue")(state, (tr) => {
       state = state.apply(tr);
     });
-    expect(shown(state)).toEqual(["a".repeat(35), "a".repeat(5)]);
+    expect(shown(state)).toHaveLength(38);
   });
 
   test("nothing is marked anew until an input method has finished", () => {
     let state = open("action", "Lan-Mai x");
     state = state.apply(composed(state.tr.insertText("a-", 10)));
-    expect(shown(state)).toEqual(["Lan-Mai"]);
+    expect(shown(state)).toEqual(["Mai"]);
     // Letters composed at the end of a marked word belong to its span.
     state = state.apply(composed(state.tr.insertText("n", 8)));
-    expect(shown(state)).toEqual(["Lan-Main"]);
+    expect(shown(state)).toEqual(["Main"]);
     state = state.apply(composed(state.tr.insertText("b", 13)));
 
     state = state.apply(state.tr);
-    expect(shown(state)).toEqual(["Lan-Main", "xa-b"]);
+    expect(shown(state)).toEqual(["Main", "b"]);
   });
 
   test("after any change the marks are those of a fresh start", () => {
