@@ -3,7 +3,9 @@ import {
   formatSettings,
   parseSettings,
   type Settings,
+  type SystemDefaults,
   validSettings,
+  withChanges,
 } from "./settings-file";
 
 export interface SettingsState {
@@ -23,7 +25,7 @@ export interface SettingsService {
 /** Without a file that can be read, the app starts with the defaults. */
 export async function openSettings(
   store: SettingsStore,
-  defaults: Settings,
+  defaults: SystemDefaults,
 ): Promise<SettingsService> {
   const file = await store.read();
   const stored = file.status === "read" ? parseSettings(file.content) : {};
@@ -71,7 +73,7 @@ async function storeChanges(
   if (file.status === "failed") return false;
   const stored = file.status === "read" ? parseSettings(file.content) : {};
   const result = await store.write(
-    formatSettings({ ...stored, ...latestChanges() }),
+    formatSettings(withChanges(stored, latestChanges())),
   );
   return result.status === "saved";
 }

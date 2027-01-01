@@ -27,6 +27,14 @@
     "saveAs": "Save as…",
     "type": "Cinemint screenplay"
   },
+  "fixedShortcuts": {
+    "title": "Fixed shortcuts",
+    "save": "Save",
+    "saveAs": "Save as",
+    "undo": "Undo",
+    "redo": "Redo",
+    "settings": "Settings"
+  },
   "history": {
     "undo": "Undo",
     "redo": "Redo"
@@ -70,6 +78,18 @@
   "typeMenu": {
     "label": "Line type: {{type}}",
     "mixed": "Several types"
+  },
+  "typeShortcuts": {
+    "title": "Line type shortcuts",
+    "change": "{{type}}: {{shortcut}}. Change the shortcut",
+    "recording": "{{type}}: press the new shortcut",
+    "waiting": "Press keys…",
+    "press": "Press a shortcut such as {{example}}, with one letter or digit. Esc cancels.",
+    "usedByCommand": "{{shortcut}} is already the shortcut for {{command}}. Press another one.",
+    "usedByType": "{{shortcut}} is already the shortcut for {{type}}. Press another one.",
+    "keptForApp": "{{shortcut}} is reserved for a fixed shortcut of Cinemint. Press another one.",
+    "usedBySystem": "{{shortcut}} is a shortcut of your system. Press another one.",
+    "restore": "Restore default shortcuts"
   },
   "window": {
     "title": "{{name}} - Cinemint"

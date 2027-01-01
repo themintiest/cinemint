@@ -5,20 +5,33 @@ import { useRef } from "react";
 import { useTranslation } from "react-i18next";
 
 import { ELEMENT_TYPES, type ElementType } from "../../core/element-types";
+import { type TypeShortcuts, withModifier } from "../../core/type-shortcuts";
 import { KEYBOARD_PLATFORM } from "../../shared/keyboard";
 import { ShortcutLabel } from "../../shared/ui/shortcut-label";
 import { returnToPage } from "./leave-page";
 import { selectedElementType, setElementType } from "./set-element-type";
-import { typeShortcut } from "./type-shortcuts";
+
+interface ElementTypeMenuProps {
+  editor: Editor;
+  typeShortcuts: TypeShortcuts;
+}
 
 /** Shows the type of the selected elements, and changes it. */
-export function ElementTypeMenu({ editor }: { editor: Editor }) {
+export function ElementTypeMenu({
+  editor,
+  typeShortcuts,
+}: ElementTypeMenuProps) {
   const { t } = useTranslation();
   const hasChosen = useRef(false);
   const current = useEditorState({
     editor,
     selector: ({ editor }) => selectedElementType(editor.state.selection),
   });
+
+  const shortcutOf = (type: ElementType) => {
+    const key = (typeShortcuts as Partial<Record<ElementType, string>>)[type];
+    return key && withModifier(key, KEYBOARD_PLATFORM);
+  };
 
   const choose = (type: ElementType) => {
     const { state, view } = editor;
@@ -75,9 +88,7 @@ export function ElementTypeMenu({ editor }: { editor: Editor }) {
                   <span className="col-start-2">
                     {t(`elementType.${type}`)}
                   </span>
-                  <ShortcutLabel
-                    shortcut={typeShortcut(type, KEYBOARD_PLATFORM)}
-                  />
+                  <ShortcutLabel shortcut={shortcutOf(type)} />
                   <span className="col-span-2 col-start-2 text-xs text-muted-foreground empty:hidden">
                     {t(`elementDescription.${type}`)}
                   </span>

@@ -3,8 +3,10 @@ import { X } from "lucide-react";
 import { useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 
+import { FixedShortcutList } from "./fixed-shortcut-list";
 import { LanguageSetting } from "./language-setting";
 import type { SettingsService } from "./settings-service";
+import { TypeShortcutSettings } from "./type-shortcut-settings";
 
 interface SettingsDialogProps {
   settings: SettingsService;
@@ -47,10 +49,17 @@ export function SettingsDialog({
           <Dialog.Title className="mb-4 text-lg font-semibold">
             {t("settings.title")}
           </Dialog.Title>
-          <LanguageSetting
-            language={state.settings.language}
-            onChange={(language) => settings.change({ language })}
-          />
+          <div className="flex flex-col gap-6">
+            <LanguageSetting
+              language={state.settings.language}
+              onChange={(language) => settings.change({ language })}
+            />
+            <TypeShortcutSettings
+              onChange={(typeShortcuts) => settings.change({ typeShortcuts })}
+              typeShortcuts={state.settings.typeShortcuts}
+            />
+            <FixedShortcutList />
+          </div>
           {/* Never hidden, so that a screen reader notices the new text. */}
           <div role="status">
             {!state.isStored && (

@@ -1,8 +1,19 @@
+import {
+  DEFAULT_TYPE_SHORTCUTS,
+  TYPES_WITH_SHORTCUT,
+  type TypeShortcuts,
+  validTypeShortcuts,
+} from "../../core/type-shortcuts";
 import { isLanguage, type Language } from "../../shared/i18n/i18n";
+import { KEYBOARD_PLATFORM } from "../../shared/keyboard";
 
 export interface Settings {
   language: Language;
+  typeShortcuts: TypeShortcuts;
 }
+
+/** The defaults that depend on the system. */
+export type SystemDefaults = Pick<Settings, "language">;
 
 /** The content of the file before its values are checked. */
 export type StoredSettings = Readonly<Record<string, unknown>>;
@@ -12,13 +23,18 @@ export function parseSettings(content: string): StoredSettings {
   try {
     // Some Windows tools start a file with a byte order mark.
     const value: unknown = JSON.parse(content.replace(/^\uFEFF/, ""));
-    if (typeof value === "object" && value !== null && !Array.isArray(value)) {
-      return value as StoredSettings;
-    }
+    return asGroup(value);
   } catch {
     // Not JSON.
   }
   return {};
+}
+
+/** Anything other than a group of named values counts as an empty one. */
+function asGroup(value: unknown): StoredSettings {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    ? (value as StoredSettings)
+    : {};
 }
 
 export function formatSettings(stored: StoredSettings): string {
@@ -27,13 +43,49 @@ export function formatSettings(stored: StoredSettings): string {
 
 /** Checks each value on its own, so that a bad one does not reset the others. */
 export function validSettings(
-  { language }: StoredSettings,
-  defaults: Settings,
+  { language, typeShortcuts }: StoredSettings,
+  defaults: SystemDefaults,
 ): Settings {
   return {
     language:
       typeof language === "string" && isLanguage(language)
         ? language
         : defaults.language,
+    typeShortcuts: validTypeShortcuts(
+      asGroup(typeShortcuts),
+      KEYBOARD_PLATFORM,
+    ),
   };
+}
+
+/** Adds changes to the content of the file, and keeps everything else in it. */
+export function withChanges(
+  stored: StoredSettings,
+  { typeShortcuts, ...changes }: Partial<Settings>,
+): StoredSettings {
+  const next = { ...stored, ...changes };
+  return typeShortcuts
+    ? {
+        ...next,
+        typeShortcuts: storedTypeShortcuts(stored.typeShortcuts, typeShortcuts),
+      }
+    : next;
+}
+
+/**
+ * Only the keys that differ from their default, so that the others follow a
+ * default that changes in a later version.
+ */
+function storedTypeShortcuts(
+  stored: unknown,
+  typeShortcuts: TypeShortcuts,
+): StoredSettings | undefined {
+  const keys: Record<string, unknown> = { ...asGroup(stored) };
+  for (const type of TYPES_WITH_SHORTCUT) {
+    const key = typeShortcuts[type];
+    // JSON leaves out a value that is undefined.
+    keys[type] = key === DEFAULT_TYPE_SHORTCUTS[type] ? undefined : key;
+  }
+  const isEmpty = Object.values(keys).every((key) => key === undefined);
+  return isEmpty ? undefined : keys;
 }

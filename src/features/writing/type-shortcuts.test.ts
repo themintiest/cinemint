@@ -1,11 +1,16 @@
 import { Editor } from "@tiptap/core";
 import { EditorState, TextSelection, type Transaction } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
-import { describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test } from "vitest";
 
-import { ELEMENT_TYPES, type ElementType } from "../../core/element-types";
+import type { ElementType } from "../../core/element-types";
 import type { ScreenplayElement } from "../../core/screenplay";
-import { type KeyboardPlatform, TYPE_SHORTCUTS } from "../../core/shortcuts";
+import type { KeyboardPlatform } from "../../core/shortcuts";
+import {
+  DEFAULT_TYPE_SHORTCUTS,
+  TYPES_WITH_SHORTCUT,
+  type TypeShortcuts,
+} from "../../core/type-shortcuts";
 import { fromEditorDocument, toEditorContent } from "./conversion";
 import { editorExtensions } from "./editor-extensions";
 import { elementNodes, selectedElementNodes } from "./elements-in-document";
@@ -43,6 +48,16 @@ function open(elements: ScreenplayElement[], from: Place, to = from) {
   });
 }
 
+/** What the writer has chosen, which can change after the editor starts. */
+let typeShortcuts: TypeShortcuts = DEFAULT_TYPE_SHORTCUTS;
+const plugins = {
+  windows: typeShortcutKeys("windows", () => typeShortcuts),
+  macos: typeShortcutKeys("macos", () => typeShortcuts),
+};
+afterEach(() => {
+  typeShortcuts = DEFAULT_TYPE_SHORTCUTS;
+});
+
 interface PressOptions {
   platform?: KeyboardPlatform;
   composing?: boolean;
@@ -61,7 +76,7 @@ function press(
     hasFocus: () => true,
     dispatch: (tr: Transaction) => (next = next.apply(tr)),
   } as unknown as EditorView;
-  const plugin = typeShortcutKeys(platform);
+  const plugin = plugins[platform];
   const handled = plugin.props.handleKeyDown?.call(
     plugin,
     view,
@@ -73,9 +88,9 @@ function press(
 const cursorId = ({ selection }: EditorState) =>
   selectedElementNodes(selection)[0]?.node.attrs.id as unknown;
 
-const shortcuts = ELEMENT_TYPES.flatMap((type) => {
-  const key = TYPE_SHORTCUTS[type];
-  return key ? [{ type, key, keyCode: key.toUpperCase().charCodeAt(0) }] : [];
+const shortcuts = TYPES_WITH_SHORTCUT.map((type) => {
+  const key = DEFAULT_TYPE_SHORTCUTS[type];
+  return { type, key, keyCode: key.toUpperCase().charCodeAt(0) };
 });
 
 describe.each(shortcuts)("Ctrl/Cmd+$key", ({ type, key, keyCode }) => {
@@ -150,4 +165,27 @@ describe.each(shortcuts)("Ctrl/Cmd+$key", ({ type, key, keyCode }) => {
       expect(press(start, event).handled).toBe(false);
     }
   });
+});
+
+test("a changed key works at once, and the old one does nothing", () => {
+  const start = open([element("1", "action")], [0, 0]);
+  const old = { key: "g", keyCode: 71, ctrlKey: true };
+  const digit = { key: "1", keyCode: 49, ctrlKey: true };
+  expect(press(start, digit).handled).toBe(false);
+
+  typeShortcuts = { ...DEFAULT_TYPE_SHORTCUTS, shot: "1" };
+  expect(press(start, old).handled).toBe(false);
+  expect(press(start, digit).elements).toEqual([element("1", "shot")]);
+});
+
+test.each([
+  ["French", "&"],
+  ["Vietnamese", "ă"],
+])("a digit works on a %s keyboard", (_name, key) => {
+  typeShortcuts = { ...DEFAULT_TYPE_SHORTCUTS, shot: "1" };
+  const start = open([element("1", "action")], [0, 0]);
+  const event = { key, keyCode: 49, ctrlKey: true };
+  expect(press(start, event).elements).toEqual([element("1", "shot")]);
+  // Without Ctrl, it types.
+  expect(press(start, { key, keyCode: 49 }).handled).toBe(false);
 });

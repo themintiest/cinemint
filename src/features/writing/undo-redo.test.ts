@@ -11,6 +11,7 @@ import { describe, expect, test } from "vitest";
 import { ELEMENT_TYPES } from "../../core/element-types";
 import { DEFAULT_PAGE_STYLE } from "../../core/page-style";
 import type { ScreenplayElement } from "../../core/screenplay";
+import { DEFAULT_TYPE_SHORTCUTS } from "../../core/type-shortcuts";
 import { KEYBOARD_PLATFORM } from "../../shared/keyboard";
 import { fromEditorDocument, toEditorContent } from "./conversion";
 import { editorExtensions } from "./editor-extensions";
@@ -24,6 +25,7 @@ import {
 } from "./own-step";
 import { insertPlainText } from "./paste-plain-text";
 import { setElementType } from "./set-element-type";
+import { createTypeShortcuts } from "./type-shortcuts";
 import {
   redo,
   stepsToRedo,
@@ -38,7 +40,11 @@ const TRANSITION_KEY = KEYBOARD_PLATFORM === "macos" ? "Cmd-t" : "Ctrl-t";
 const { schema, extensionManager } = new Editor({
   element: null,
   content: toEditorContent([{ id: "1", type: "action", content: [] }]),
-  extensions: [...editorExtensions, createLineBreaks(DEFAULT_PAGE_STYLE)],
+  extensions: [
+    ...editorExtensions,
+    createTypeShortcuts(() => DEFAULT_TYPE_SHORTCUTS),
+    createLineBreaks(DEFAULT_PAGE_STYLE),
+  ],
   enableCoreExtensions: false,
   injectCSS: false,
 });

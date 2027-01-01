@@ -1,11 +1,15 @@
 import { expect, test } from "vitest";
 
+import { DEFAULT_TYPE_SHORTCUTS } from "../../core/type-shortcuts";
 import { inMemorySettingsStore } from "./in-memory-settings-store";
 import type { SettingsStore } from "./ports";
 import type { Settings } from "./settings-file";
 import { openSettings, type SettingsService } from "./settings-service";
 
-const DEFAULTS: Settings = { language: "en" };
+const DEFAULTS: Settings = {
+  language: "en",
+  typeShortcuts: DEFAULT_TYPE_SHORTCUTS,
+};
 
 /** Waits until the changes made so far are stored, or have failed. */
 const settle = () => new Promise((resolve) => setTimeout(resolve));
@@ -97,7 +101,7 @@ test("a change that cannot be stored applies, and a later one stores both", asyn
   settings.change({ language: "vi" });
   await settle();
   expect(settings.getState()).toEqual({
-    settings: { language: "vi" },
+    settings: { ...DEFAULTS, language: "vi" },
     isStored: false,
   });
 
@@ -126,7 +130,7 @@ test("a file that cannot be read gives the defaults and is not overwritten", asy
   await settle();
   expect(written).toEqual([]);
   expect(settings.getState()).toEqual({
-    settings: { language: "vi" },
+    settings: { ...DEFAULTS, language: "vi" },
     isStored: false,
   });
 });
@@ -160,4 +164,81 @@ test("writes never overlap, and the last change stays", async () => {
   await settle();
   expect(mostAtOnce).toBe(1);
   expect(await contentOf(store)).toEqual({ language: "en" });
+});
+
+const shortcutsOf = (settings: SettingsService) =>
+  settings.getState().settings.typeShortcuts;
+
+test.each([
+  ["a list", '["1"]'],
+  ["a text", '"1"'],
+  ["null", "null"],
+])("%s instead of the shortcuts gives their defaults", async (_name, value) => {
+  const store = inMemorySettingsStore(
+    `{"language": "vi", "typeShortcuts": ${value}}`,
+  );
+  const settings = await openSettings(store, DEFAULTS);
+  expect(settings.getState().settings).toEqual({ ...DEFAULTS, language: "vi" });
+});
+
+test("bad and duplicate shortcuts fall back, and the other values stay", async () => {
+  const store = inMemorySettingsStore(
+    JSON.stringify({
+      language: "vi",
+      typeShortcuts: {
+        sceneHeading: "s",
+        subheader: "1",
+        special: "1",
+        shot: "j",
+      },
+    }),
+  );
+  const settings = await openSettings(store, DEFAULTS);
+  expect(settings.getState().settings).toEqual({
+    language: "vi",
+    typeShortcuts: { ...DEFAULT_TYPE_SHORTCUTS, subheader: "1", shot: "j" },
+  });
+});
+
+test("a changed shortcut is there after a restart, without the defaults in the file", async () => {
+  const store = inMemorySettingsStore('{"language": "vi"}');
+  const settings = await openSettings(store, DEFAULTS);
+  const changed = { ...DEFAULT_TYPE_SHORTCUTS, shot: "1" };
+  settings.change({ typeShortcuts: changed });
+  expect(shortcutsOf(settings)).toEqual(changed);
+
+  await settle();
+  expect(await contentOf(store)).toEqual({
+    language: "vi",
+    typeShortcuts: { shot: "1" },
+  });
+  expect(shortcutsOf(await openSettings(store, DEFAULTS))).toEqual(changed);
+});
+
+test("restoring the defaults removes only the known shortcuts from the file", async () => {
+  const shortcuts = { shot: "1", sceneHeading: "?" };
+  for (const [stored, left] of [
+    [shortcuts, undefined],
+    [{ ...shortcuts, later: "2" }, { later: "2" }],
+  ]) {
+    const store = inMemorySettingsStore(
+      JSON.stringify({ other: 7, typeShortcuts: stored }),
+    );
+    const settings = await openSettings(store, DEFAULTS);
+    settings.change({ typeShortcuts: DEFAULT_TYPE_SHORTCUTS });
+    await settle();
+    expect(shortcutsOf(settings)).toEqual(DEFAULT_TYPE_SHORTCUTS);
+    expect(await contentOf(store)).toEqual(
+      left ? { other: 7, typeShortcuts: left } : { other: 7 },
+    );
+  }
+});
+
+test("another change leaves the stored shortcuts as they are", async () => {
+  const typeShortcuts = { shot: "1", sceneHeading: "?" };
+  const store = inMemorySettingsStore(JSON.stringify({ typeShortcuts }));
+  const settings = await openSettings(store, DEFAULTS);
+  settings.change({ language: "vi" });
+  await settle();
+  expect(await contentOf(store)).toEqual({ language: "vi", typeShortcuts });
 });

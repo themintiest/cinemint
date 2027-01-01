@@ -106,6 +106,13 @@ async function selectLetters() {
   return after;
 }
 
+/** Close is the last button of the dialog, so Shift+Tab reaches it first. */
+async function pressOnClose(keys: string) {
+  await type("{Shift>}{Tab}{/Shift}");
+  await expect.element(closeButton).toHaveFocus();
+  await type(keys);
+}
+
 const WAYS_TO_OPEN: [string, () => Promise<unknown>][] = [
   ["a click", () => userEvent.click(settingsButton)],
   ["the shortcut", () => type(SHORTCUT)],
@@ -114,8 +121,8 @@ const WAYS_TO_OPEN: [string, () => Promise<unknown>][] = [
 const WAYS_TO_CLOSE: [string, () => Promise<unknown>][] = [
   ["Escape", () => type("{Escape}")],
   ["a click on Close", () => userEvent.click(closeButton)],
-  ["Enter on Close", () => type("{Tab}{Enter}")],
-  ["Enter held on Close", () => type("{Tab}{Enter>20/}")],
+  ["Enter on Close", () => pressOnClose("{Enter}")],
+  ["Enter held on Close", () => pressOnClose("{Enter>20/}")],
   [
     "a click beside it",
     () => userEvent.click(document.body, { position: { x: 300, y: 300 } }),

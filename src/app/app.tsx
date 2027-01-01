@@ -1,5 +1,10 @@
 import type { Editor } from "@tiptap/react";
-import { useEffect, useEffectEvent, useState } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { useTranslation } from "react-i18next";
 
 import { BUNDLED_FONT } from "../core/page-style";
@@ -37,7 +42,17 @@ export function App({ documentFile, setWindowTitle, settings }: AppServices) {
     name: file?.name ?? t("screenplay.untitled"),
   });
   const [initialElements] = useState(blankElements);
-  const editor = useScreenplayEditor(initialElements, pageStyle);
+  const getTypeShortcuts = () => settings.getState().settings.typeShortcuts;
+  const typeShortcuts = useSyncExternalStore(
+    settings.subscribe,
+    getTypeShortcuts,
+    getTypeShortcuts,
+  );
+  const editor = useScreenplayEditor(
+    initialElements,
+    pageStyle,
+    getTypeShortcuts,
+  );
   // Only the screen changes. The screenplay keeps the font it was written in.
   const fontIsMissing = useFontIsMissing(pageStyle.fontFamily);
   const shownFont = fontIsMissing ? BUNDLED_FONT : pageStyle.fontFamily;
@@ -89,7 +104,7 @@ export function App({ documentFile, setWindowTitle, settings }: AppServices) {
                 editor={editor}
                 onSave={() => clickFileCommand("save")}
               />
-              <ElementTypeMenu editor={editor} />
+              <ElementTypeMenu editor={editor} typeShortcuts={typeShortcuts} />
               <div className="justify-self-end">
                 <UndoRedoButtons editor={editor} />
               </div>

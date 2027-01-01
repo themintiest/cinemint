@@ -1,29 +1,37 @@
+import { Extension } from "@tiptap/core";
 import type { Plugin } from "@tiptap/pm/state";
 
-import { ELEMENT_TYPES, type ElementType } from "../../core/element-types";
-import { type KeyboardPlatform, TYPE_SHORTCUTS } from "../../core/shortcuts";
+import type { KeyboardPlatform } from "../../core/shortcuts";
+import {
+  TYPES_WITH_SHORTCUT,
+  type TypeShortcuts,
+  withModifier,
+} from "../../core/type-shortcuts";
+import { KEYBOARD_PLATFORM } from "../../shared/keyboard";
 import { startLine } from "./enter-and-tab";
 import { windowKeys } from "./window-keys";
 
-const MODIFIER = { windows: "Ctrl", macos: "Cmd" } as const;
-
-/** The key for a line of this type, such as `Ctrl-e`, if it has one. */
-export function typeShortcut(
-  type: ElementType,
+/** Ctrl or Cmd with a letter or digit starts a line of one type, as Tab does. */
+export function typeShortcutKeys(
   platform: KeyboardPlatform,
-): string | undefined {
-  const letter = TYPE_SHORTCUTS[type];
-  return letter && `${MODIFIER[platform]}-${letter}`;
+  getTypeShortcuts: () => TypeShortcuts,
+): Plugin {
+  return windowKeys(() => {
+    const keys = getTypeShortcuts();
+    return Object.fromEntries(
+      TYPES_WITH_SHORTCUT.map((type) => [
+        withModifier(keys[type], platform),
+        startLine(() => type),
+      ]),
+    );
+  });
 }
 
-/** Ctrl or Cmd with a letter starts a line of one type, as Tab does. */
-export function typeShortcutKeys(platform: KeyboardPlatform): Plugin {
-  return windowKeys(
-    Object.fromEntries(
-      ELEMENT_TYPES.flatMap((type) => {
-        const key = typeShortcut(type, platform);
-        return key ? [[key, startLine(() => type)]] : [];
-      }),
-    ),
-  );
+export function createTypeShortcuts(getTypeShortcuts: () => TypeShortcuts) {
+  return Extension.create({
+    name: "typeShortcuts",
+    addProseMirrorPlugins: () => [
+      typeShortcutKeys(KEYBOARD_PLATFORM, getTypeShortcuts),
+    ],
+  });
 }

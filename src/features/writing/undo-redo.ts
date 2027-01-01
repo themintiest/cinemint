@@ -115,12 +115,11 @@ function undoFromWebview() {
 
 export function undoRedoKeys(platform: KeyboardPlatform): Plugin {
   const { undo: undoKeys, redo: redoKeys } = FIXED_SHORTCUTS[platform];
-  return windowKeys(
-    Object.fromEntries([
-      ...undoKeys.map((key) => [key, undo] as const),
-      ...redoKeys.map((key) => [key, redo] as const),
-    ]),
-  );
+  const commands = Object.fromEntries([
+    ...undoKeys.map((key) => [key, undo] as const),
+    ...redoKeys.map((key) => [key, redo] as const),
+  ]);
+  return windowKeys(() => commands);
 }
 
 /**
