@@ -259,6 +259,25 @@ describe("Save As", () => {
     expect(screenplay.status()).toBe("unsaved");
   });
 
+  test("onto the open file that succeeded without an answer does not block Save", async () => {
+    const screenplay = open();
+    await screenplay.save();
+    screenplay.type("một");
+    screenplay.fileStore.write
+      .mockImplementationOnce((...args) => screenplay.memory.write(...args))
+      .mockImplementationOnce(async (...args) => {
+        await screenplay.memory.write(...args);
+        return { status: "failed", reason: "unavailable" };
+      });
+    await screenplay.saveAs();
+    expect(screenplay.status()).toBe("unsaved");
+
+    screenplay.type("hai");
+    await screenplay.save();
+    expect(screenplay.problem()).toBeNull();
+    expect(screenplay.textIn(PATH)).toBe("hai");
+  });
+
   test("onto the open file works while an earlier save is still running", async () => {
     const screenplay = open();
     await screenplay.save();

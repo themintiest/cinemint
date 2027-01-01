@@ -209,6 +209,7 @@ export function createDocumentFile({
         newDocumentId,
         readContent,
         async (text) => {
+          if (isOpenFile) attempts.add(text);
           const result = await fileStore.write(chosen.path, text, null);
           if (result.status !== "conflict" || result.actualHash === null) {
             return result;
