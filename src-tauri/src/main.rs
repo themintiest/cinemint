@@ -25,6 +25,17 @@ mod tests {
         );
     }
 
+    // Reload, for example with F5, would clear the text, and the search of
+    // WebView2 would take Ctrl+G, which starts a Shot.
+    #[test]
+    fn shortcuts_of_the_webview_are_off() {
+        let context: tauri::Context<tauri::Wry> = tauri::generate_context!(test = true);
+
+        for window in &context.config().app.windows {
+            assert!(!window.browser_accelerator_keys, "{}", window.label);
+        }
+    }
+
     // Every source must be the app itself or Tauri's IPC. The one exception is
     // the style attribute: the editor reads it in pasted HTML, where it may say
     // to keep repeated spaces. Style tags stay blocked: the editor sets its own
