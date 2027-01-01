@@ -18,12 +18,13 @@ import {
 import type { EditorView } from "@tiptap/pm/view";
 
 import { FIXED_SHORTCUTS, type KeyboardPlatform } from "../../core/shortcuts";
+import { KEYBOARD_PLATFORM } from "../../shared/keyboard";
 import {
   type CompositionState,
   endOwnSteps,
   separateSelection,
 } from "./own-step";
-import { KEYBOARD_PLATFORM, windowKeys } from "./window-keys";
+import { windowKeys } from "./window-keys";
 
 const STEPS_KEPT = 1000;
 

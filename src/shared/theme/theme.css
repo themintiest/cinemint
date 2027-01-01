@@ -51,6 +51,8 @@
   --color-destructive-soft: var(--palette-rose-pale);
   --color-find: var(--palette-lemon);
   --color-find-current: var(--palette-lemon-deep);
+  /* A dot that always has a dark outline and words beside it. */
+  --color-unsaved: var(--palette-lemon-deep);
   /* Short notices, and the focus ring inside them. */
   --color-notice: var(--palette-mint-900);
   --color-notice-foreground: var(--palette-mint-100);

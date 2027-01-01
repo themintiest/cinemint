@@ -21,6 +21,12 @@
     "special": "Special",
     "shot": "Shot"
   },
+  "file": {
+    "menu": "Tệp",
+    "save": "Lưu",
+    "saveAs": "Lưu thành…",
+    "type": "Kịch bản Cinemint"
+  },
   "history": {
     "undo": "Hoàn tác",
     "redo": "Làm lại"
@@ -29,13 +35,29 @@
     "message": "Máy này không có phông {{missing}} nên kịch bản đang hiển thị bằng {{shown}}. Phông lưu trong file vẫn là {{missing}}.",
     "close": "Đóng"
   },
+  "saveProblem": {
+    "changedOutside": "Một chương trình khác đã thay đổi “{{name}}” nên Cinemint không ghi đè. Kịch bản đang mở chưa được lưu. Hãy lưu thành file khác để giữ cả hai.",
+    "missing": "“{{name}}” không còn ở chỗ cũ. Kịch bản đang mở chưa được lưu. Hãy lưu thành file khác để giữ lại.",
+    "noPermission": "Cinemint không được phép ghi vào “{{name}}”. File hoặc thư mục chứa nó có thể chỉ cho đọc. Kịch bản đang mở chưa được lưu. Hãy lưu vào chỗ khác để giữ lại.",
+    "diskFull": "Ổ đĩa không đủ chỗ cho “{{name}}”. Kịch bản đang mở chưa được lưu. Hãy dọn bớt ổ đĩa hoặc lưu vào ổ khác.",
+    "locked": "Một chương trình khác đang dùng “{{name}}”. Kịch bản đang mở chưa được lưu. Hãy đóng chương trình đó rồi lưu lại, hoặc lưu thành file khác.",
+    "unavailable": "Cinemint không ghi được vào “{{name}}”. Kịch bản đang mở chưa được lưu. Hãy lưu vào chỗ khác để giữ lại.",
+    "close": "Đóng"
+  },
+  "saveStatus": {
+    "saved": "Đã lưu",
+    "unsaved": "Có thay đổi chưa lưu"
+  },
   "screenplay": {
     "untitled": "Kịch bản chưa đặt tên",
     "text": "Nội dung kịch bản"
   },
   "shortcut": {
     "windows": "Ctrl+{{key}}",
-    "macos": "⌘{{key}}"
+    "macos": "⌘{{key}}",
+    "windowsShift": "Ctrl+Shift+{{key}}",
+    "macosShift": "⇧⌘{{key}}",
+    "single": "{{key}}"
   },
   "typeMenu": {
     "label": "Loại dòng: {{type}}",

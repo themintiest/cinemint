@@ -11,6 +11,7 @@ import { describe, expect, test } from "vitest";
 import { ELEMENT_TYPES } from "../../core/element-types";
 import { DEFAULT_PAGE_STYLE } from "../../core/page-style";
 import type { ScreenplayElement } from "../../core/screenplay";
+import { KEYBOARD_PLATFORM } from "../../shared/keyboard";
 import { fromEditorDocument, toEditorContent } from "./conversion";
 import { editorExtensions } from "./editor-extensions";
 import { elementNodes } from "./elements-in-document";
@@ -30,7 +31,6 @@ import {
   undo,
   undoRedoKeys,
 } from "./undo-redo";
-import { KEYBOARD_PLATFORM } from "./window-keys";
 
 // The editor takes the keys of the system that runs the tests.
 const TRANSITION_KEY = KEYBOARD_PLATFORM === "macos" ? "Cmd-t" : "Ctrl-t";
